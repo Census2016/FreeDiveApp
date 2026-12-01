@@ -3,99 +3,145 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0b1320" />
+  <meta name="theme-color" content="#0b131e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Apnea Dry Trainer</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.png" />
   <style>
     :root {
-      --bg: #0b1320;
-      --surface: #111c2e;
-      --card: #16243b;
-      --border: #253859;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --bg: #0b131e;
+      --surface: #111d2e;
+      --card: #162438;
+      --border: #253852;
+      --text: #f0f6fc;
+      --muted: #8b9bb4;
       --accent: #38bdf8;
       --green: #10b981;
       --amber: #f59e0b;
       --red: #ef4444;
     }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       overscroll-behavior-y: none;
     }
-    body { padding-bottom: 84px; }
 
-    header {
-      background: var(--surface);
+    body {
+      padding-bottom: 84px;
+    }
+
+    .container {
+      max-width: 540px;
+      margin: 0 auto;
       padding: 16px;
-      border-bottom: 1px solid var(--border);
+    }
+
+    .screen {
+      display: none;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    .header-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      position: sticky;
-      top: 0;
-      z-index: 20;
+      margin-bottom: 14px;
     }
-    header h1 { margin: 0; font-size: 1.2rem; letter-spacing: 0.2px; }
 
-    .container { max-width: 600px; margin: 0 auto; padding: 14px; }
-    .screen { display: none; }
-    .screen.active { display: block; }
+    h1 {
+      font-size: 1.45rem;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .safety-banner {
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #bae6fd;
+      font-size: 0.8rem;
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      line-height: 1.4;
+    }
 
     button {
       background: var(--accent);
-      color: #06101d;
+      color: #06101c;
       border: none;
-      padding: 11px 16px;
       border-radius: 10px;
-      font-weight: 700;
+      padding: 11px 16px;
       font-size: 0.95rem;
+      font-weight: 700;
       cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
     }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
     button.sec {
       background: var(--surface);
       color: var(--text);
       border: 1px solid var(--border);
     }
-    button.sm { padding: 7px 11px; font-size: 0.82rem; border-radius: 8px; }
-    button.green { background: var(--green); color: #041b11; }
-    button.full { width: 100%; padding: 14px; font-size: 1rem; margin-top: 10px; }
 
-    .safety-banner {
-      background: rgba(56, 189, 248, 0.08);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      color: #bae6fd;
-      padding: 10px 12px;
-      border-radius: 10px;
-      font-size: 0.82rem;
-      margin-bottom: 14px;
-      line-height: 1.4;
+    button.green {
+      background: var(--green);
+      color: #041f15;
     }
 
-    /* Rest Banner */
-    #restBanner {
+    button.red {
+      background: var(--red);
+      color: #ffffff;
+    }
+
+    button.sm {
+      padding: 7px 11px;
+      font-size: 0.82rem;
+    }
+
+    /* Sticky Rest Banner */
+    .rest-banner {
       display: none;
       position: sticky;
-      top: 58px;
-      z-index: 19;
+      top: 8px;
+      z-index: 50;
       background: #0f2942;
       border: 1px solid var(--accent);
       border-radius: 12px;
       padding: 12px 14px;
       margin-bottom: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
       align-items: center;
       justify-content: space-between;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
     }
-    #restBanner.active { display: flex; }
-    .rest-label { font-size: 0.78rem; color: #7dd3fc; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; }
-    .rest-time { font-size: 1.55rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
+
+    .rest-banner.active {
+      display: flex;
+    }
+
+    .rest-time {
+      font-size: 1.6rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+    }
 
     /* Round Cards */
     .round-card {
@@ -106,105 +152,150 @@
       margin-bottom: 12px;
       transition: border-color 0.2s, background 0.2s;
     }
-    .round-card.active-hold {
-      border-color: var(--amber);
-      background: #1b2838;
-      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+
+    .round-card.holding {
+      border-color: var(--red);
+      background: #231622;
     }
+
     .round-card.completed {
       border-color: rgba(16, 185, 129, 0.45);
     }
-    .round-header {
+
+    .round-top {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-      margin-bottom: 10px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
     }
-    .round-title { font-weight: 700; font-size: 1rem; display: flex; align-items: center; gap: 5px; }
-    .round-sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
-    .pb-badge {
-      font-size: 0.75rem;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      padding: 4px 8px;
-      border-radius: 999px;
-      white-space: nowrap;
-    }
-    .pr-trophy { font-size: 1.05rem; }
 
-    .round-note-box {
-      margin-bottom: 10px;
+    .round-title {
+      font-weight: 700;
+      font-size: 1.02rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
-    .round-note-box textarea {
+
+    .pr-trophy {
+      font-size: 1.15rem;
+    }
+
+    .round-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .pb-badge {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .round-timer {
+      font-size: 1.55rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      min-width: 74px;
+      text-align: right;
+    }
+
+    .round-card.holding .round-timer {
+      color: #fca5a5;
+    }
+
+    .round-card.completed .round-timer {
+      color: var(--green);
+    }
+
+    .round-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .note-box {
+      margin-top: 10px;
+    }
+
+    .note-textarea {
       width: 100%;
       background: var(--surface);
       border: 1px solid var(--border);
-      color: #cbd5e1;
+      color: #9ca3af;
+      font-style: italic;
       padding: 8px 10px;
       border-radius: 8px;
-      font-size: 0.84rem;
-      line-height: 1.35;
+      font-size: 0.85rem;
       font-family: inherit;
+      line-height: 1.4;
       resize: vertical;
     }
 
-    .round-controls {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: var(--surface);
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
+    .note-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
     }
-    .round-timer {
-      font-size: 1.6rem;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: 0.5px;
-    }
-    .timer-btn { min-width: 140px; padding: 11px 14px; font-size: 0.92rem; }
-    .timer-btn.start { background: var(--accent); color: #051324; }
-    .timer-btn.stop { background: var(--red); color: #fff; }
-    .timer-btn.redo { background: var(--card); color: var(--text); border: 1px solid var(--border); }
 
-    /* Log Screen */
-    .section-title {
-      font-size: 0.85rem;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      color: var(--muted);
-      margin: 8px 0 10px;
-      font-weight: 700;
-    }
-    .pb-grid {
+    /* Summary Stats on Log Screen */
+    .stats-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 20px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
     }
-    .pb-card {
+
+    .stat-box {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px;
+      padding: 12px 8px;
+      text-align: center;
     }
-    .pb-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
-    .pb-val { font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-    .pb-delta { display: inline-block; font-size: 0.74rem; margin-top: 4px; font-weight: 600; }
-    .pb-delta.good { color: var(--green); }
-    .pb-delta.neutral { color: var(--muted); }
 
+    .stat-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+
+    .stat-val {
+      font-size: 1.15rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-delta {
+      font-size: 0.75rem;
+      font-weight: 600;
+      margin-top: 4px;
+    }
+
+    .stat-delta.good {
+      color: var(--green);
+    }
+
+    .stat-delta.warn {
+      color: var(--amber);
+    }
+
+    .stat-delta.neutral {
+      color: var(--muted);
+    }
+
+    /* Log History Cards */
     .log-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 12px 14px;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
+
     .log-card-header {
       display: flex;
       justify-content: space-between;
@@ -213,33 +304,16 @@
       margin-bottom: 8px;
       border-bottom: 1px solid var(--border);
     }
-    .total-badge {
-      display: inline-block;
-      margin-left: 8px;
-      font-size: 0.75rem;
-      background: rgba(56, 189, 248, 0.14);
-      color: var(--accent);
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-weight: 600;
-    }
-    .log-round-row {
+
+    .log-hold-row {
       display: flex;
       justify-content: space-between;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       padding: 4px 0;
-      color: #cbd5e1;
+      color: var(--muted);
     }
-    .log-round-time { font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
 
-    .backup-row {
-      display: flex;
-      gap: 10px;
-      margin-top: 18px;
-    }
-    .backup-row button { flex: 1; }
-
-    /* Bottom Nav */
+    /* Bottom Navigation */
     .bottom-nav {
       position: fixed;
       bottom: 0;
@@ -248,67 +322,71 @@
       background: var(--surface);
       border-top: 1px solid var(--border);
       display: flex;
-      z-index: 30;
-      padding-bottom: env(safe-area-inset-bottom);
+      height: 64px;
+      z-index: 90;
     }
+
     .nav-tab {
       flex: 1;
       background: transparent;
       color: var(--muted);
-      border: none;
       border-radius: 0;
-      padding: 13px 8px;
-      font-size: 0.92rem;
-      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+      gap: 3px;
     }
+
     .nav-tab.active {
       color: var(--accent);
-      box-shadow: inset 0 2px 0 var(--accent);
     }
 
     /* Modal */
-    .modal-backdrop {
+    .modal-overlay {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.72);
-      z-index: 50;
+      background: rgba(0, 0, 0, 0.75);
+      z-index: 120;
       align-items: center;
       justify-content: center;
       padding: 16px;
     }
-    .modal-backdrop.active { display: flex; }
+
+    .modal-overlay.active {
+      display: flex;
+    }
+
     .modal-box {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 16px;
       padding: 20px;
       width: 100%;
-      max-width: 380px;
+      max-width: 360px;
+      text-align: center;
     }
-    .modal-box h3 { margin: 0 0 8px; }
-    .modal-box p { margin: 0 0 18px; color: var(--muted); font-size: 0.92rem; line-height: 1.4; }
-    .modal-actions { display: flex; gap: 10px; }
-    .modal-actions button { flex: 1; }
   </style>
 </head>
 <body>
 
   <!-- TRAINING SCREEN -->
   <div id="screen-train" class="screen active">
-    <header>
-      <h1>Apnea Dry Training</h1>
-      <button type="button" class="sec sm" id="resetSessionBtn">Reset</button>
-    </header>
-
     <div class="container">
-      <div class="safety-banner">
-        <strong>Dry Training Only:</strong> Always sit or lie down comfortably. Never practice breath-hold tables in or near water.
+      <div class="header-row">
+        <h1>Apnea Dry Trainer</h1>
+        <button type="button" class="sec sm" id="resetSessionBtn">Reset</button>
       </div>
 
-      <div id="restBanner">
+      <div class="safety-banner">
+        <strong>Dry Training Only:</strong> Always sit or lie down comfortably. Never practice breath-holds in water alone.
+      </div>
+
+      <div id="restBanner" class="rest-banner">
         <div>
-          <div class="rest-label">Recovery Interval</div>
+          <div style="font-size:0.75rem; color:#bae6fd; font-weight:600;" id="restNextLabel">Recovery Interval</div>
           <div class="rest-time" id="restCountdownDisplay">00:45</div>
         </div>
         <button type="button" class="sec sm" id="skipRestBtn">Skip Rest</button>
@@ -316,55 +394,77 @@
 
       <div id="roundsContainer"></div>
 
-      <button type="button" class="green full" id="finishSessionBtn">Finish Workout</button>
+      <button type="button" class="green" id="finishSessionBtn" style="width:100%; padding:14px; font-size:1rem; margin-top:6px;">
+        Finish Workout
+      </button>
     </div>
   </div>
 
-  <!-- PROGRESSION LOG SCREEN -->
+  <!-- LOG SCREEN -->
   <div id="screen-log" class="screen">
-    <header>
-      <h1>Progression Log</h1>
-    </header>
-
     <div class="container">
-      <div class="section-title">Personal Bests</div>
-      <div class="pb-grid" id="pbSummaryGrid"></div>
-
-      <div class="section-title">Session History</div>
-      <div id="sessionHistoryContainer"></div>
-
-      <div class="backup-row">
-        <button type="button" class="sec sm" id="exportBackupBtn">Export Backup</button>
-        <button type="button" class="sec sm" id="importBackupBtn">Import Backup</button>
-        <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;" />
+      <div class="header-row">
+        <h1>Progression Log</h1>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="sec sm" id="exportBackupBtn">Export</button>
+          <button type="button" class="sec sm" id="importBackupBtn">Import</button>
+          <input type="file" id="importFileInput" accept=".json" style="display:none;" />
+        </div>
       </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">Baseline PB</div>
+          <div class="stat-val" id="statBaseVal">--:--</div>
+          <div class="stat-delta neutral" id="statBaseDelta">No data</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Best CO2</div>
+          <div class="stat-val" id="statCo2Val">--:--</div>
+          <div class="stat-delta neutral" id="statCo2Delta">No data</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Final Max PB</div>
+          <div class="stat-val" id="statFinalVal">--:--</div>
+          <div class="stat-delta neutral" id="statFinalDelta">No data</div>
+        </div>
+      </div>
+
+      <h2 style="font-size:1.05rem; margin: 0 0 10px 0;">Session History</h2>
+      <div id="sessionHistoryContainer"></div>
     </div>
   </div>
 
   <!-- FINISH MODAL -->
-  <div id="finishModal" class="modal-backdrop">
+  <div id="finishModal" class="modal-overlay">
     <div class="modal-box">
-      <h3>Finish Session?</h3>
-      <p>Your recorded breath-hold times and any new Personal Records will be saved to your Progression Log.</p>
-      <div class="modal-actions">
-        <button type="button" class="sec" id="modalContinueBtn">Keep Training</button>
-        <button type="button" class="green" id="modalConfirmFinishBtn">Save & Finish</button>
+      <h3 style="margin-top:0;">Finish Session?</h3>
+      <p style="color:var(--muted); font-size:0.9rem; margin-bottom:18px;">
+        Save today's breath-hold times and update your Personal Bests?
+      </p>
+      <div style="display:flex; gap:10px;">
+        <button type="button" class="sec" id="modalCancelBtn" style="flex:1;">Keep Going</button>
+        <button type="button" class="green" id="modalConfirmBtn" style="flex:1;">Save Log</button>
       </div>
     </div>
   </div>
 
   <!-- BOTTOM NAVIGATION -->
   <nav class="bottom-nav">
-    <button type="button" class="nav-tab active" id="navTabTrain">Training</button>
-    <button type="button" class="nav-tab" id="navTabLog">Log</button>
+    <button type="button" class="nav-tab active" id="navTabTrain">
+      <span style="font-size:1.2rem;">🫁</span>
+      <span>Train</span>
+    </button>
+    <button type="button" class="nav-tab" id="navTabLog">
+      <span style="font-size:1.2rem;">📊</span>
+      <span>Log</span>
+    </button>
   </nav>
 
   <script src="./app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js').catch(function() {});
-      });
+      navigator.serviceWorker.register('./sw.js');
     }
   </script>
 </body>

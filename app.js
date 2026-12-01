@@ -1,50 +1,62 @@
 // State & Storage
-var apneaLogs = JSON.parse(localStorage.getItem('apnea_session_logs') || '[]');
-var apneaPBs = JSON.parse(localStorage.getItem('apnea_round_pbs') || '{}');
-
-var DEFAULT_ROUNDS = [
+var SESSION_TEMPLATE = [
   {
-    id: 'baseline_max',
+    slot: 0,
+    key: 'baseline_max',
     name: 'Baseline Max Breath Hold',
     restSec: 45,
-    note: 'Take 2 mins of deep breathing before starting the Timer'
+    restLabel: '45s',
+    defaultNote: 'Take 2 minutes of deep, relaxed breathing before starting the timer.'
   },
   {
-    id: 'co2_1',
-    name: 'CO₂ Hold #1',
+    slot: 1,
+    key: 'co2_1',
+    name: 'CO2 Hold #1',
     restSec: 45,
-    note: 'Completely exhale all air before starting the Timer'
+    restLabel: '45s',
+    defaultNote: 'Exhale completely before starting the timer.'
   },
   {
-    id: 'co2_2',
-    name: 'CO₂ Hold #2',
+    slot: 2,
+    key: 'co2_2',
+    name: 'CO2 Hold #2',
     restSec: 45,
-    note: 'Completely exhale all air before starting the Timer'
+    restLabel: '45s',
+    defaultNote: 'Exhale completely before starting the timer.'
   },
   {
-    id: 'co2_3',
-    name: 'CO₂ Hold #3',
+    slot: 3,
+    key: 'co2_3',
+    name: 'CO2 Hold #3',
     restSec: 45,
-    note: 'Completely exhale all air before starting the Timer'
+    restLabel: '45s',
+    defaultNote: 'Exhale completely before starting the timer.'
   },
   {
-    id: 'co2_4',
-    name: 'CO₂ Hold #4',
+    slot: 4,
+    key: 'co2_4',
+    name: 'CO2 Hold #4',
     restSec: 120,
-    note: 'Completely exhale all air before starting the Timer'
+    restLabel: '2m 00s',
+    defaultNote: 'Exhale completely before starting the timer.'
   },
   {
-    id: 'final_max',
-    name: 'Max Breath Hold',
+    slot: 5,
+    key: 'final_max',
+    name: 'Final Max Breath Hold',
     restSec: 0,
-    note: 'After the Interval timer stops.. Take 3 deep breaths, and then hold the last Breath and Start the Timer.'
+    restLabel: 'None',
+    defaultNote: 'After the interval timer ends, take 3 deep breaths, hold on the final inhale, and start the timer.'
   }
 ];
 
-var currentSession = [];
-var activeHoldIdx = null;
+var apneaLogs = JSON.parse(localStorage.getItem('apnea_session_logs') || '[]');
+var apneaPBs = JSON.parse(localStorage.getItem('apnea_pb_history') || '{}');
+var savedNotes = JSON.parse(localStorage.getItem('apnea_custom_notes') || '{}');
+
+var rounds = [];
+var activeHoldIndex = -1;
 var holdStartTime = 0;
-var holdSeconds = 0;
 var holdInterval = null;
 
 var restSecondsLeft = 0;
@@ -60,12 +72,24 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function formatSec(totalSec) {
-  if (totalSec === null || totalSec === undefined || isNaN(totalSec)) return '--:--';
-  var s = Math.max(0, Math.floor(totalSec));
-  var m = String(Math.floor(s / 60)).padStart(2, '0');
-  var rem = String(s % 60).padStart(2, '0');
-  return m + ':' + rem;
+function formatSeconds(sec) {
+  if (sec === null || sec === undefined || isNaN(sec)) return '--:--';
+  var total = Math.max(0, Math.round(sec));
+  var m = String(Math.floor(total / 60)).padStart(2, '0');
+  var s = String(total % 60).padStart(2, '0');
+  return m + ':' + s;
+}
+
+function formatDelta(diffSec) {
+  if (diffSec === null || isNaN(diffSec)) return 'Baseline';
+  var rounded = Math.round(diffSec);
+  if (rounded === 0) return '0s';
+  var sign = rounded > 0 ? '+' : '-';
+  var abs = Math.abs(rounded);
+  if (abs < 60) return sign + abs + 's';
+  var m = Math.floor(abs / 60);
+  var s = abs % 60;
+  return sign + m + 'm ' + s + 's';
 }
 
 // ==================== WAKE LOCK & AUDIO ====================
@@ -73,16 +97,20 @@ async function requestWakeLock() {
   try {
     if ('wakeLock' in navigator && !wakeLock) {
       wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', function() { wakeLock = null; });
+      wakeLock.addEventListener('release', function() {
+        wakeLock = null;
+      });
     }
   } catch (err) {}
 }
 
 function releaseWakeLock() {
-  if (wakeLock) {
-    try { wakeLock.release(); } catch (err) {}
-    wakeLock = null;
-  }
+  try {
+    if (wakeLock) {
+      wakeLock.release();
+      wakeLock = null;
+    }
+  } catch (err) {}
 }
 
 function unlockAudio() {
@@ -151,12 +179,18 @@ function playPRSound() {
   } catch (err) {}
 }
 
-// ==================== REST TIMER ====================
-function startRestTimer(seconds) {
+// ==================== REST INTERVAL TIMER ====================
+function startRestTimer(seconds, nextRoundName) {
   if (!seconds || seconds <= 0) return;
   unlockAudio();
   clearInterval(restInterval);
   restSecondsLeft = seconds;
+
+  var labelEl = document.getElementById('restNextLabel');
+  if (labelEl) {
+    labelEl.textContent = nextRoundName ? ('Recovery before ' + nextRoundName) : 'Recovery Interval';
+  }
+
   updateRestBannerDisplay();
   document.getElementById('restBanner').classList.add('active');
 
@@ -184,99 +218,93 @@ function stopRestTimer() {
 }
 
 function updateRestBannerDisplay() {
-  document.getElementById('restCountdownDisplay').textContent = formatSec(restSecondsLeft);
+  var m = String(Math.floor(restSecondsLeft / 60)).padStart(2, '0');
+  var s = String(restSecondsLeft % 60).padStart(2, '0');
+  document.getElementById('restCountdownDisplay').textContent = m + ':' + s;
 }
 
-// ==================== SESSION MANAGEMENT ====================
-function seedPBsFromLogs() {
-  var updated = false;
-  apneaLogs.forEach(function(log) {
-    (log.rounds || []).forEach(function(r) {
-      if (typeof r.seconds === 'number' && r.seconds > 0) {
-        if (!apneaPBs[r.id] || r.seconds > apneaPBs[r.id]) {
-          apneaPBs[r.id] = r.seconds;
-          updated = true;
-        }
-      }
-    });
-  });
-  if (updated) {
-    localStorage.setItem('apnea_round_pbs', JSON.stringify(apneaPBs));
-  }
-}
-
-function initNewSession() {
+// ==================== SESSION & HOLD TIMERS ====================
+function resetSessionState() {
   clearInterval(holdInterval);
   holdInterval = null;
-  activeHoldIdx = null;
-  holdSeconds = 0;
+  activeHoldIndex = -1;
   stopRestTimer();
   releaseWakeLock();
 
-  currentSession = DEFAULT_ROUNDS.map(function(r) {
+  rounds = SESSION_TEMPLATE.map(function(item) {
+    var noteText = Object.prototype.hasOwnProperty.call(savedNotes, item.key)
+      ? savedNotes[item.key]
+      : item.defaultNote;
     return {
-      id: r.id,
-      name: r.name,
-      restSec: r.restSec,
-      note: r.note,
-      noteOpen: true,
+      slot: item.slot,
+      key: item.key,
+      name: item.name,
+      restSec: item.restSec,
+      restLabel: item.restLabel,
+      note: noteText,
+      noteOpen: false,
       seconds: null,
       isPR: false
     };
   });
-  renderTrainingScreen();
 }
 
-function toggleHoldTimer(idx) {
+function startHold(idx) {
+  if (activeHoldIndex !== -1) {
+    stopHold(activeHoldIndex, false);
+  }
   unlockAudio();
+  stopRestTimer();
+  requestWakeLock();
 
-  // If another round is currently running, stop and record it first
-  if (activeHoldIdx !== null && activeHoldIdx !== idx) {
-    finishHoldRound(activeHoldIdx, false);
-  }
+  activeHoldIndex = idx;
+  rounds[idx].seconds = 0;
+  rounds[idx].isPR = false;
+  holdStartTime = Date.now();
 
-  if (activeHoldIdx === idx) {
-    // Stopping active hold
-    finishHoldRound(idx, true);
-  } else {
-    // Starting hold
-    stopRestTimer();
-    activeHoldIdx = idx;
-    holdStartTime = Date.now();
-    holdSeconds = 0;
-    requestWakeLock();
-    renderTrainingScreen();
+  renderTrainingScreen();
 
-    holdInterval = setInterval(function() {
-      holdSeconds = Math.floor((Date.now() - holdStartTime) / 1000);
-      var timerEl = document.getElementById('round-timer-' + idx);
-      if (timerEl) timerEl.textContent = formatSec(holdSeconds);
-    }, 250);
-  }
+  holdInterval = setInterval(function() {
+    var elapsed = Math.floor((Date.now() - holdStartTime) / 1000);
+    rounds[idx].seconds = elapsed;
+    var displayEl = document.getElementById('round-timer-' + idx);
+    if (displayEl) {
+      displayEl.textContent = formatSeconds(elapsed);
+    }
+  }, 250);
 }
 
-function finishHoldRound(idx, triggerRest) {
+function stopHold(idx, triggerRest) {
   clearInterval(holdInterval);
   holdInterval = null;
-  releaseWakeLock();
 
   var finalSec = Math.max(1, Math.floor((Date.now() - holdStartTime) / 1000));
-  var round = currentSession[idx];
-  round.seconds = finalSec;
+  rounds[idx].seconds = finalSec;
+  activeHoldIndex = -1;
+  releaseWakeLock();
 
-  var prevBest = apneaPBs[round.id] || 0;
+  var key = rounds[idx].key;
+  var prevBest = apneaPBs[key] || 0;
   if (finalSec > prevBest) {
-    round.isPR = true;
+    rounds[idx].isPR = true;
     playPRSound();
   } else {
-    round.isPR = false;
+    rounds[idx].isPR = false;
   }
 
-  activeHoldIdx = null;
   renderTrainingScreen();
 
-  if (triggerRest && round.restSec > 0) {
-    startRestTimer(round.restSec);
+  if (triggerRest && rounds[idx].restSec > 0) {
+    var nextName = rounds[idx + 1] ? rounds[idx + 1].name : '';
+    startRestTimer(rounds[idx].restSec, nextName);
+  }
+}
+
+function handleRoundTimerToggle(idx) {
+  if (activeHoldIndex === idx) {
+    stopHold(idx, true);
+  } else {
+    startHold(idx);
   }
 }
 
@@ -284,97 +312,87 @@ function renderTrainingScreen() {
   var container = document.getElementById('roundsContainer');
   if (!container) return;
 
-  container.innerHTML = currentSession.map(function(r, idx) {
-    var isRunning = activeHoldIdx === idx;
-    var isDone = !isRunning && r.seconds !== null;
-    var prevPB = apneaPBs[r.id] || 0;
+  container.innerHTML = rounds.map(function(r, idx) {
+    var isRunning = activeHoldIndex === idx;
+    var isCompleted = !isRunning && r.seconds !== null;
+    var prevBest = apneaPBs[r.key] || 0;
 
     var cardClass = 'round-card';
-    if (isRunning) cardClass += ' active-hold';
-    else if (isDone) cardClass += ' completed';
+    if (isRunning) cardClass += ' holding';
+    else if (isCompleted) cardClass += ' completed';
 
-    var trophyHtml = r.isPR ? '<span class="pr-trophy" title="New Personal Record!">🏆</span>' : '';
-    var pbBadge = prevPB > 0
-      ? '<span class="pb-badge">Best: ' + formatSec(prevPB) + '</span>'
-      : '<span class="pb-badge">No PB yet</span>';
+    var trophyHtml = r.isPR ? '<span class="pr-trophy" title="New Personal Best!">🏆</span>' : '';
+    var pbBadge = prevBest > 0
+      ? '<span class="pb-badge">Best: ' + formatSeconds(prevBest) + '</span>'
+      : '<span class="pb-badge">No Record</span>';
 
-    var restText = r.restSec > 0
-      ? ('Next: ' + (r.restSec === 120 ? '2m' : r.restSec + 's') + ' Recovery')
-      : 'Final Round';
+    var restInfo = r.restSec > 0
+      ? ('Next: ' + r.restLabel + ' interval')
+      : 'Final round';
 
-    var displayTime = isRunning
-      ? formatSec(holdSeconds)
-      : (isDone ? formatSec(r.seconds) : '00:00');
+    var btnText = isRunning ? 'Stop & Record' : (isCompleted ? 'Re-do Hold' : 'Start Hold');
+    var btnClass = isRunning ? 'red' : (isCompleted ? 'sec' : '');
 
-    var btnClass = isRunning ? 'timer-btn stop' : (isDone ? 'timer-btn redo' : 'timer-btn start');
-    var btnLabel = isRunning ? 'Stop & Record' : (isDone ? 'Redo Hold' : 'Start Hold');
-
-    var hasNote = Boolean(r.note && r.note.trim().length > 0);
-    var noteBtnStyle = hasNote
-      ? 'padding:5px 9px; border-color:var(--accent); color:var(--accent); font-size:0.78rem;'
-      : 'padding:5px 9px; font-size:0.78rem;';
-
-    var noteAreaHtml = r.noteOpen
-      ? '<div class="round-note-box">' +
-          '<textarea rows="2" data-field="round-note" data-idx="' + idx + '" placeholder="Add note for this exercise...">' + escapeHtml(r.note || '') + '</textarea>' +
+    var noteBoxHtml = r.noteOpen
+      ? '<div class="note-box">' +
+          '<textarea rows="2" class="note-textarea" placeholder="Add preparation or breathing notes..." data-field="round-note" data-idx="' + idx + '">' + escapeHtml(r.note) + '</textarea>' +
         '</div>'
       : '';
 
-    return '<div class="' + cardClass + '">' +
-      '<div class="round-header">' +
+    return '<div class="' + cardClass + '" id="round-card-' + idx + '">' +
+      '<div class="round-top">' +
         '<div>' +
-          '<div class="round-title">' + trophyHtml + (idx + 1) + '. ' + escapeHtml(r.name) + '</div>' +
-          '<div class="round-sub">' + restText + '</div>' +
+          '<div class="round-title">' + trophyHtml + escapeHtml(r.name) + '</div>' +
+          '<div class="round-meta">' + pbBadge + ' &bull; ' + restInfo + '</div>' +
         '</div>' +
-        '<div style="display:flex; align-items:center; gap:6px;">' +
-          '<button type="button" class="sec sm" style="' + noteBtnStyle + '" data-action="toggle-note" data-idx="' + idx + '">Notes</button>' +
-          pbBadge +
-        '</div>' +
+        '<div class="round-timer" id="round-timer-' + idx + '">' + formatSeconds(r.seconds) + '</div>' +
       '</div>' +
-      noteAreaHtml +
-      '<div class="round-controls">' +
-        '<div class="round-timer" id="round-timer-' + idx + '">' + displayTime + '</div>' +
-        '<button type="button" class="' + btnClass + '" data-action="toggle-hold" data-idx="' + idx + '">' + btnLabel + '</button>' +
+      '<div class="round-actions">' +
+        '<button type="button" class="sec sm" data-action="toggle-note" data-idx="' + idx + '">' + (r.noteOpen ? 'Hide Note' : 'Notes') + '</button>' +
+        '<button type="button" class="' + btnClass + '" style="flex:1;" data-action="toggle-hold" data-idx="' + idx + '">' + btnText + '</button>' +
       '</div>' +
+      noteBoxHtml +
     '</div>';
   }).join('');
 }
 
-function confirmFinishSession() {
-  document.getElementById('finishModal').classList.remove('active');
-
-  if (activeHoldIdx !== null) {
-    finishHoldRound(activeHoldIdx, false);
+// ==================== FINISH & LOG SESSION ====================
+function openFinishModal() {
+  if (activeHoldIndex !== -1) {
+    stopHold(activeHoldIndex, false);
   }
-  stopRestTimer();
-
-  var recordedRounds = currentSession.filter(function(r) { return r.seconds !== null && r.seconds > 0; });
-  if (recordedRounds.length === 0) {
-    alert('Record at least one breath hold before finishing your session.');
+  var completedCount = rounds.filter(function(r) { return r.seconds !== null; }).length;
+  if (completedCount === 0) {
+    alert('Record at least one breath hold before finishing the session.');
     return;
   }
+  document.getElementById('finishModal').classList.add('active');
+}
 
-  // Update PBs
-  currentSession.forEach(function(r) {
+function confirmFinishSession() {
+  document.getElementById('finishModal').classList.remove('active');
+  stopRestTimer();
+
+  rounds.forEach(function(r) {
     if (r.seconds !== null && r.seconds > 0) {
-      if (!apneaPBs[r.id] || r.seconds > apneaPBs[r.id]) {
-        apneaPBs[r.id] = r.seconds;
+      var prev = apneaPBs[r.key] || 0;
+      if (r.seconds > prev) {
+        apneaPBs[r.key] = r.seconds;
       }
     }
   });
-  localStorage.setItem('apnea_round_pbs', JSON.stringify(apneaPBs));
+  localStorage.setItem('apnea_pb_history', JSON.stringify(apneaPBs));
 
   var now = new Date();
   var dateStr = now.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-  var totalHoldSec = recordedRounds.reduce(function(sum, r) { return sum + r.seconds; }, 0);
+  var timeStr = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
   var entry = {
     id: Date.now().toString(),
-    date: dateStr,
-    totalHoldSec: totalHoldSec,
-    rounds: currentSession.map(function(r) {
+    date: dateStr + ' • ' + timeStr,
+    holds: rounds.map(function(r) {
       return {
-        id: r.id,
+        key: r.key,
         name: r.name,
         seconds: r.seconds,
         isPR: r.isPR
@@ -385,79 +403,110 @@ function confirmFinishSession() {
   apneaLogs.unshift(entry);
   localStorage.setItem('apnea_session_logs', JSON.stringify(apneaLogs));
 
-  initNewSession();
+  resetSessionState();
+  renderTrainingScreen();
   showScreen('screen-log');
 }
 
-// ==================== PROGRESSION LOG TAB ====================
-function formatDeltaSec(diff) {
-  if (diff === null || isNaN(diff) || diff === 0) return '0s';
-  var sign = diff > 0 ? '+' : '-';
-  var abs = Math.abs(Math.round(diff));
-  if (abs < 60) return sign + abs + 's';
-  var m = Math.floor(abs / 60);
-  var s = abs % 60;
-  return sign + m + 'm ' + s + 's';
-}
-
+// ==================== LOG SCREEN & PROGRESSION ====================
 function renderLogScreen() {
   apneaLogs = JSON.parse(localStorage.getItem('apnea_session_logs') || '[]');
-  apneaPBs = JSON.parse(localStorage.getItem('apnea_round_pbs') || '{}');
+  apneaPBs = JSON.parse(localStorage.getItem('apnea_pb_history') || '{}');
 
-  var pbGrid = document.getElementById('pbSummaryGrid');
-  if (pbGrid) {
-    pbGrid.innerHTML = DEFAULT_ROUNDS.map(function(r) {
-      var best = apneaPBs[r.id] || 0;
-      var deltaHtml = '<span class="pb-delta neutral">Start</span>';
+  renderSummaryStats();
+  renderSessionHistory();
+}
 
-      if (best > 0) {
-        var matching = [];
-        for (var i = apneaLogs.length - 1; i >= 0; i--) {
-          var found = (apneaLogs[i].rounds || []).find(function(item) { return item.id === r.id && item.seconds > 0; });
-          if (found) matching.push(found.seconds);
-        }
-        if (matching.length === 1) {
-          deltaHtml = '<span class="pb-delta neutral">Baseline</span>';
-        } else if (matching.length > 1) {
-          var diff = best - matching[0];
-          deltaHtml = '<span class="pb-delta ' + (diff >= 0 ? 'good' : 'neutral') + '">' + formatDeltaSec(diff) + ' vs 1st</span>';
-        }
-      }
+function renderSummaryStats() {
+  var baseVal = document.getElementById('statBaseVal');
+  var baseDelta = document.getElementById('statBaseDelta');
+  var finalVal = document.getElementById('statFinalVal');
+  var finalDelta = document.getElementById('statFinalDelta');
+  var co2Val = document.getElementById('statCo2Val');
+  var co2Delta = document.getElementById('statCo2Delta');
 
-      return '<div class="pb-card">' +
-        '<div class="pb-label">' + escapeHtml(r.name) + '</div>' +
-        '<div class="pb-val">' + (best > 0 ? formatSec(best) : '--:--') + '</div>' +
-        deltaHtml +
-      '</div>';
-    }).join('');
+  if (!baseVal) return;
+
+  var bestBase = apneaPBs['baseline_max'] || 0;
+  baseVal.textContent = bestBase > 0 ? formatSeconds(bestBase) : '--:--';
+  var baseHistory = apneaLogs
+    .map(function(l) { var h = l.holds.find(function(x) { return x.key === 'baseline_max'; }); return h ? h.seconds : null; })
+    .filter(function(s) { return s !== null && s > 0; });
+  if (baseHistory.length >= 2) {
+    var diffB = baseHistory[0] - baseHistory[baseHistory.length - 1];
+    baseDelta.textContent = formatDelta(diffB);
+    baseDelta.className = 'stat-delta ' + (diffB >= 0 ? 'good' : 'warn');
+  } else {
+    baseDelta.textContent = baseHistory.length === 1 ? 'Baseline' : 'No data';
+    baseDelta.className = 'stat-delta neutral';
   }
 
-  var historyContainer = document.getElementById('sessionHistoryContainer');
-  if (!historyContainer) return;
+  var bestFinal = apneaPBs['final_max'] || 0;
+  finalVal.textContent = bestFinal > 0 ? formatSeconds(bestFinal) : '--:--';
+  var finalHistory = apneaLogs
+    .map(function(l) { var h = l.holds.find(function(x) { return x.key === 'final_max'; }); return h ? h.seconds : null; })
+    .filter(function(s) { return s !== null && s > 0; });
+  if (finalHistory.length >= 2) {
+    var diffF = finalHistory[0] - finalHistory[finalHistory.length - 1];
+    finalDelta.textContent = formatDelta(diffF);
+    finalDelta.className = 'stat-delta ' + (diffF >= 0 ? 'good' : 'warn');
+  } else {
+    finalDelta.textContent = finalHistory.length === 1 ? 'Baseline' : 'No data';
+    finalDelta.className = 'stat-delta neutral';
+  }
+
+  var co2Keys = ['co2_1', 'co2_2', 'co2_3', 'co2_4'];
+  var bestCo2 = 0;
+  co2Keys.forEach(function(k) {
+    if ((apneaPBs[k] || 0) > bestCo2) bestCo2 = apneaPBs[k];
+  });
+  co2Val.textContent = bestCo2 > 0 ? formatSeconds(bestCo2) : '--:--';
+
+  var co2SessionAvgs = apneaLogs.map(function(l) {
+    var vals = l.holds
+      .filter(function(h) { return co2Keys.indexOf(h.key) !== -1 && h.seconds !== null && h.seconds > 0; })
+      .map(function(h) { return h.seconds; });
+    if (vals.length === 0) return null;
+    var sum = vals.reduce(function(a, b) { return a + b; }, 0);
+    return sum / vals.length;
+  }).filter(function(v) { return v !== null; });
+
+  if (co2SessionAvgs.length >= 2) {
+    var diffC = co2SessionAvgs[0] - co2SessionAvgs[co2SessionAvgs.length - 1];
+    co2Delta.textContent = 'Avg ' + formatDelta(diffC);
+    co2Delta.className = 'stat-delta ' + (diffC >= 0 ? 'good' : 'warn');
+  } else {
+    co2Delta.textContent = co2SessionAvgs.length === 1 ? 'Baseline' : 'No data';
+    co2Delta.className = 'stat-delta neutral';
+  }
+}
+
+function renderSessionHistory() {
+  var container = document.getElementById('sessionHistoryContainer');
+  if (!container) return;
 
   if (apneaLogs.length === 0) {
-    historyContainer.innerHTML = '<div style="text-align:center; color:var(--muted); padding:28px 16px; background:var(--card); border-radius:12px; border:1px dashed var(--border);">No sessions logged yet.<br/>Complete a training session to track your progression.</div>';
+    container.innerHTML = '<div style="text-align:center; color:var(--muted); padding:32px 16px; background:var(--card); border-radius:12px; border:1px dashed var(--border);">No training sessions logged yet.<br/>Complete a session on the <strong>Train</strong> tab to track your progress.</div>';
     return;
   }
 
-  historyContainer.innerHTML = apneaLogs.map(function(log) {
-    var rowsHtml = (log.rounds || []).map(function(r) {
-      var trophy = r.isPR ? '🏆 ' : '';
-      return '<div class="log-round-row">' +
-        '<span>' + trophy + escapeHtml(r.name) + '</span>' +
-        '<span class="log-round-time">' + (r.seconds ? formatSec(r.seconds) : '--:--') + '</span>' +
+  container.innerHTML = apneaLogs.map(function(session) {
+    var rows = session.holds.map(function(h) {
+      var trophy = h.isPR ? '🏆 ' : '';
+      var timeDisplay = h.seconds !== null ? formatSeconds(h.seconds) : 'Skipped';
+      var valStyle = h.seconds !== null ? 'font-weight:700; color:var(--text);' : 'color:var(--muted);';
+      return '<div class="log-hold-row">' +
+        '<span>' + trophy + escapeHtml(h.name) + '</span>' +
+        '<span style="' + valStyle + '">' + timeDisplay + '</span>' +
       '</div>';
     }).join('');
 
     return '<div class="log-card">' +
       '<div class="log-card-header">' +
-        '<div>' +
-          '<strong>' + escapeHtml(log.date) + '</strong>' +
-          '<span class="total-badge">Total Apnea: ' + formatSec(log.totalHoldSec) + '</span>' +
-        '</div>' +
-        '<button type="button" class="sec sm" data-action="delete-log" data-id="' + log.id + '">✕</button>' +
+        '<span style="font-weight:700; font-size:0.9rem;">' + escapeHtml(session.date) + '</span>' +
+        '<button type="button" class="sec sm" data-action="delete-log" data-id="' + session.id + '">✕</button>' +
       '</div>' +
-      rowsHtml +
+      '<div class="log-holds-list">' + rows + '</div>' +
     '</div>';
   }).join('');
 }
@@ -466,16 +515,19 @@ function renderLogScreen() {
 function exportBackup() {
   var payload = {
     app: 'ApneaDryTrainer',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     logs: apneaLogs,
-    pbs: apneaPBs
+    pbs: apneaPBs,
+    notes: savedNotes
   };
-  var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  var jsonStr = JSON.stringify(payload, null, 2);
+  var blob = new Blob([jsonStr], { type: 'application/json' });
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a');
+  var dateStamp = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = 'apnea-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.download = 'apnea-backup-' + dateStamp + '.json';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -495,11 +547,13 @@ function handleImportFile(event) {
       }
       apneaLogs = data.logs;
       apneaPBs = data.pbs || {};
+      savedNotes = data.notes || {};
       localStorage.setItem('apnea_session_logs', JSON.stringify(apneaLogs));
-      localStorage.setItem('apnea_round_pbs', JSON.stringify(apneaPBs));
-      seedPBsFromLogs();
-      renderLogScreen();
+      localStorage.setItem('apnea_pb_history', JSON.stringify(apneaPBs));
+      localStorage.setItem('apnea_custom_notes', JSON.stringify(savedNotes));
+      resetSessionState();
       renderTrainingScreen();
+      renderLogScreen();
       alert('Backup restored!');
     } catch (err) {
       alert('Could not read the backup file.');
@@ -523,80 +577,79 @@ function showScreen(screenId) {
   window.scrollTo(0, 0);
 }
 
-document.getElementById('navTabTrain').addEventListener('click', function() {
-  showScreen('screen-train');
-});
+function initApneaApp() {
+  resetSessionState();
+  renderTrainingScreen();
+  renderLogScreen();
 
-document.getElementById('navTabLog').addEventListener('click', function() {
-  showScreen('screen-log');
-});
+  document.getElementById('navTabTrain').addEventListener('click', function() {
+    showScreen('screen-train');
+  });
 
-document.getElementById('resetSessionBtn').addEventListener('click', function() {
-  if (confirm('Reset all timers in the current session?')) {
-    initNewSession();
-  }
-});
+  document.getElementById('navTabLog').addEventListener('click', function() {
+    showScreen('screen-log');
+  });
 
-document.getElementById('finishSessionBtn').addEventListener('click', function() {
-  document.getElementById('finishModal').classList.add('active');
-});
+  document.getElementById('skipRestBtn').addEventListener('click', stopRestTimer);
 
-document.getElementById('modalContinueBtn').addEventListener('click', function() {
-  document.getElementById('finishModal').classList.remove('active');
-});
-
-document.getElementById('modalConfirmFinishBtn').addEventListener('click', confirmFinishSession);
-document.getElementById('skipRestBtn').addEventListener('click', stopRestTimer);
-document.getElementById('exportBackupBtn').addEventListener('click', exportBackup);
-
-document.getElementById('importBackupBtn').addEventListener('click', function() {
-  document.getElementById('importFileInput').click();
-});
-document.getElementById('importFileInput').addEventListener('change', handleImportFile);
-
-document.addEventListener('click', function(e) {
-  var btn = e.target.closest('[data-action]');
-  if (!btn) return;
-  var action = btn.getAttribute('data-action');
-  var idx = parseInt(btn.getAttribute('data-idx'), 10);
-  var id = btn.getAttribute('data-id');
-
-  if (action === 'toggle-hold') {
-    toggleHoldTimer(idx);
-  } else if (action === 'toggle-note') {
-    currentSession[idx].noteOpen = !currentSession[idx].noteOpen;
-    renderTrainingScreen();
-  } else if (action === 'delete-log') {
-    if (confirm('Delete this logged session?')) {
-      apneaLogs = apneaLogs.filter(function(item) { return item.id !== id; });
-      localStorage.setItem('apnea_session_logs', JSON.stringify(apneaLogs));
-      apneaPBs = {};
-      seedPBsFromLogs();
-      localStorage.setItem('apnea_round_pbs', JSON.stringify(apneaPBs));
-      renderLogScreen();
+  document.getElementById('resetSessionBtn').addEventListener('click', function() {
+    if (confirm('Reset all timers in the current session?')) {
+      resetSessionState();
       renderTrainingScreen();
     }
-  }
-});
+  });
 
-document.addEventListener('input', function(e) {
-  var field = e.target.getAttribute('data-field');
-  if (field === 'round-note') {
-    var idx = parseInt(e.target.getAttribute('data-idx'), 10);
-    if (currentSession[idx]) {
-      currentSession[idx].note = e.target.value;
+  document.getElementById('finishSessionBtn').addEventListener('click', openFinishModal);
+
+  document.getElementById('modalCancelBtn').addEventListener('click', function() {
+    document.getElementById('finishModal').classList.remove('active');
+  });
+
+  document.getElementById('modalConfirmBtn').addEventListener('click', confirmFinishSession);
+
+  document.getElementById('exportBackupBtn').addEventListener('click', exportBackup);
+
+  var importBtn = document.getElementById('importBackupBtn');
+  var importInput = document.getElementById('importFileInput');
+  importBtn.addEventListener('click', function() { importInput.click(); });
+  importInput.addEventListener('change', handleImportFile);
+
+  document.addEventListener('click', function(e) {
+    var actionEl = e.target.closest('[data-action]');
+    if (!actionEl) return;
+
+    var action = actionEl.getAttribute('data-action');
+    if (action === 'toggle-hold') {
+      var idx = parseInt(actionEl.getAttribute('data-idx'), 10);
+      handleRoundTimerToggle(idx);
+    } else if (action === 'toggle-note') {
+      var noteIdx = parseInt(actionEl.getAttribute('data-idx'), 10);
+      rounds[noteIdx].noteOpen = !rounds[noteIdx].noteOpen;
+      renderTrainingScreen();
+    } else if (action === 'delete-log') {
+      var id = actionEl.getAttribute('data-id');
+      if (confirm('Delete this logged session?')) {
+        apneaLogs = apneaLogs.filter(function(item) { return item.id !== id; });
+        localStorage.setItem('apnea_session_logs', JSON.stringify(apneaLogs));
+        renderLogScreen();
+      }
     }
-  }
-});
+  });
 
-// ==================== INITIALIZE ====================
-function initApp() {
-  seedPBsFromLogs();
-  initNewSession();
+  document.addEventListener('input', function(e) {
+    var field = e.target.getAttribute('data-field');
+    if (field === 'round-note') {
+      var idx = parseInt(e.target.getAttribute('data-idx'), 10);
+      var val = e.target.value;
+      rounds[idx].note = val;
+      savedNotes[rounds[idx].key] = val;
+      localStorage.setItem('apnea_custom_notes', JSON.stringify(savedNotes));
+    }
+  });
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initApp);
+  document.addEventListener('DOMContentLoaded', initApneaApp);
 } else {
-  initApp();
+  initApneaApp();
 }
