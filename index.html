@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Apnea Dry Trainer</title>
+  <link rel="manifest" href="./manifest.json" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --card: #162032;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overscroll-behavior-y: none;
+      padding-bottom: 84px;
+    }
+
+    .container {
+      max-width: 540px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin: 0 0 6px 0;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    h2 {
+      font-size: 1.15rem;
+      margin: 0 0 12px 0;
+      font-weight: 700;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin: 0 0 16px 0;
+    }
+
+    .safety-banner {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      margin-bottom: 16px;
+      line-height: 1.4;
+    }
+
+    .screen {
+      display: none;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    /* Recovery Banner */
+    .rest-banner {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: #0284c7;
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 8px 24px rgba(2, 132, 199, 0.35);
+    }
+
+    .rest-banner.active {
+      display: flex;
+    }
+
+    .rest-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      opacity: 0.9;
+      font-weight: 700;
+    }
+
+    .rest-countdown {
+      font-size: 1.65rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Round Cards */
+    .round-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .round-card.running {
+      border-color: var(--accent);
+      background: #172742;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3);
+    }
+
+    .round-card.completed {
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .round-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .round-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    .round-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .round-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .round-timer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      padding: 10px 12px;
+      border-radius: 10px;
+      gap: 10px;
+    }
+
+    .hold-clock {
+      font-size: 1.6rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+    }
+
+    .trophy-icon {
+      font-size: 1.15rem;
+      animation: pop 0.35s ease-out;
+    }
+
+    @keyframes pop {
+      0% { transform: scale(0.5); }
+      75% { transform: scale(1.25); }
+      100% { transform: scale(1); }
+    }
+
+    /* Buttons */
+    button {
+      border: none;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      padding: 10px 16px;
+      cursor: pointer;
+      background: var(--accent);
+      color: #0f172a;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.running-btn {
+      background: var(--red);
+      color: #fff;
+    }
+
+    button.done-btn {
+      background: var(--surface);
+      color: var(--green);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+
+    button.sec {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    button.sm {
+      padding: 7px 12px;
+      font-size: 0.82rem;
+    }
+
+    button.full {
+      width: 100%;
+      padding: 14px;
+      font-size: 1rem;
+      margin-top: 8px;
+    }
+
+    button.green {
+      background: var(--green);
+      color: #052e16;
+    }
+
+    /* Summary Cards on Log Screen */
+    .pb-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .pb-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .pb-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .pb-val {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pb-delta {
+      font-size: 0.72rem;
+      color: var(--green);
+      margin-top: 2px;
+      font-weight: 600;
+    }
+
+    /* Table */
+    .table-wrap {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow-x: auto;
+      margin-bottom: 16px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      text-align: left;
+    }
+
+    th, td {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      background: var(--surface);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .backup-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      z-index: 60;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .nav-tab {
+      flex: 1;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 0;
+      padding: 14px 8px;
+      font-size: 0.92rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .nav-tab.active {
+      color: var(--accent);
+      box-shadow: inset 0 2px 0 var(--accent);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.8);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.active {
+      display: flex;
+    }
+
+    .modal-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      max-width: 380px;
+      width: 100%;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .modal-actions button {
+      flex: 1;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- TRAINING SCREEN -->
+    <div id="screen-train" class="screen active">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <h1>Dry Apnea Session</h1>
+        <button type="button" class="sec sm" id="resetSessionBtn">Reset</button>
+      </div>
+      <p class="subtitle">Default Protocol: Baseline Max → 4× CO₂ Holds → Final Max</p>
+
+      <div class="safety-banner">
+        <strong>Dry Training Only:</strong> Always sit or lie down comfortably. Never practice breath-holds in or near water without direct supervision.
+      </div>
+
+      <!-- Sticky Rest Countdown Banner -->
+      <div id="restBanner" class="rest-banner">
+        <div>
+          <div class="rest-label" id="restBannerLabel">Recovery Breathe-Up</div>
+          <div class="rest-countdown" id="restCountdownDisplay">00:45</div>
+        </div>
+        <button type="button" class="sec sm" id="skipRestBtn">Skip Rest</button>
+      </div>
+
+      <!-- Rounds Container -->
+      <div id="roundsContainer"></div>
+
+      <button type="button" class="green full" id="finishSessionBtn">Finish Workout</button>
+    </div>
+
+    <!-- LOG & PROGRESSION SCREEN -->
+    <div id="screen-log" class="screen">
+      <h1>Progression Log</h1>
+      <p class="subtitle">Personal Bests &amp; Dry Apnea Session History</p>
+
+      <div class="pb-grid">
+        <div class="pb-card">
+          <div class="pb-label">Baseline Max PB</div>
+          <div class="pb-val" id="pbBaselineVal">--:--</div>
+          <div class="pb-delta" id="pbBaselineDelta">Start</div>
+        </div>
+        <div class="pb-card">
+          <div class="pb-label">Best CO₂ Hold</div>
+          <div class="pb-val" id="pbCo2Val">--:--</div>
+          <div class="pb-delta" id="pbCo2Delta">Start</div>
+        </div>
+        <div class="pb-card">
+          <div class="pb-label">Final Max PB</div>
+          <div class="pb-val" id="pbFinalVal">--:--</div>
+          <div class="pb-delta" id="pbFinalDelta">Start</div>
+        </div>
+      </div>
+
+      <div class="backup-row">
+        <button type="button" class="sec sm" id="exportBackupBtn" style="flex:1;">Export Backup</button>
+        <button type="button" class="sec sm" id="importBackupBtn" style="flex:1;">Import Backup</button>
+        <input type="file" id="importFileInput" accept=".json" style="display:none;" />
+      </div>
+
+      <h2>Session History</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Base Max</th>
+              <th>CO₂ 1</th>
+              <th>CO₂ 2</th>
+              <th>CO₂ 3</th>
+              <th>CO₂ 4</th>
+              <th>Final Max</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="logTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Finish Confirmation Modal -->
+  <div id="finishModal" class="modal-backdrop">
+    <div class="modal-box">
+      <h2 style="margin-bottom:8px;">Finish Session?</h2>
+      <p style="color:var(--muted); font-size:0.9rem; margin:0;">
+        Save your recorded breath-hold times to the Progression Log and update your Personal Bests?
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="sec" id="modalCancelBtn">Continue</button>
+        <button type="button" class="green" id="modalConfirmBtn">Save &amp; Finish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <nav class="bottom-nav">
+    <button type="button" class="nav-tab active" id="navTabTrain">🫁 Training</button>
+    <button type="button" class="nav-tab" id="navTabLog">📊 Log</button>
+  </nav>
+
+  <script src="./app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('./sw.js').catch(function() {});
+      });
+    }
+  </script>
+</body>
+</html>
