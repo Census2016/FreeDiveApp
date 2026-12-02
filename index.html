@@ -3,25 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0b1320" />
+  <meta name="theme-color" content="#0b1120" />
   <title>Apnea Dry Trainer</title>
   <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon.png" />
   <link rel="apple-touch-icon" href="./icon.png" />
   <style>
     :root {
-      --bg: #0b1320;
-      --surface: #111c2e;
-      --card: #162338;
-      --border: #243654;
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #162033;
+      --border: #26334d;
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-dark: #0284c7;
       --green: #22c55e;
-      --red: #ef4444;
       --amber: #fcd34d;
       --amber-bg: rgba(245, 158, 11, 0.12);
-      --amber-border: rgba(245, 158, 11, 0.4);
+      --amber-border: rgba(245, 158, 11, 0.35);
+      --red: #ef4444;
+      --co2-tag: #cbd5e1;
     }
 
     * {
@@ -32,7 +34,7 @@
     html, body {
       margin: 0;
       padding: 0;
-      background-color: var(--bg);
+      background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       overscroll-behavior-y: none;
@@ -58,31 +60,30 @@
 
     header {
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       margin-bottom: 14px;
     }
 
-    header h1 {
-      font-size: 1.45rem;
+    h1 {
+      font-size: 1.35rem;
       margin: 0;
-      font-weight: 800;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.01em;
     }
 
     .subtitle {
+      font-size: 0.82rem;
       color: var(--muted);
-      font-size: 0.85rem;
-      margin-top: 2px;
+      margin: 2px 0 0 0;
     }
 
     .safety-banner {
       background: var(--amber-bg);
       border: 1px solid var(--amber-border);
       color: var(--amber);
-      padding: 10px 12px;
       border-radius: 10px;
-      font-size: 0.8rem;
+      padding: 10px 12px;
+      font-size: 0.82rem;
       line-height: 1.4;
       margin-bottom: 16px;
     }
@@ -93,7 +94,7 @@
       border-radius: 14px;
       padding: 14px;
       margin-bottom: 12px;
-      transition: border-color 0.2s ease, opacity 0.2s ease;
+      transition: border-color 0.2s ease;
     }
 
     .round-card.completed {
@@ -102,31 +103,24 @@
 
     .round-top {
       display: flex;
-      justify-content: space-between;
       align-items: flex-start;
+      justify-content: space-between;
       gap: 10px;
+      margin-bottom: 10px;
     }
 
-    .round-title-wrap {
-      flex: 1;
-    }
-
-    .round-badge {
+    .round-tag {
       display: inline-block;
-      font-size: 0.7rem;
+      font-size: 0.72rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      padding: 2px 7px;
-      border-radius: 6px;
-      background: rgba(56, 189, 248, 0.14);
       color: var(--accent);
-      margin-bottom: 5px;
+      margin-bottom: 3px;
     }
 
-    .round-badge.co2 {
-      background: rgba(168, 85, 247, 0.16);
-      color: #c084fc;
+    .round-tag.co2 {
+      color: var(--co2-tag);
     }
 
     .round-title {
@@ -138,41 +132,39 @@
       gap: 6px;
     }
 
-    .pb-sub {
+    .pb-hint {
       font-size: 0.78rem;
       color: var(--muted);
-      margin-top: 3px;
+      margin-top: 2px;
     }
 
     .recorded-time {
       font-size: 1.35rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      color: var(--green);
+      color: var(--text);
       text-align: right;
-      white-space: nowrap;
     }
 
-    .recorded-time.pending {
-      color: var(--muted);
-      font-size: 1.15rem;
+    .recorded-time.has-val {
+      color: var(--green);
     }
 
     .round-controls {
       display: flex;
       align-items: center;
       gap: 8px;
-      margin-top: 12px;
       flex-wrap: wrap;
     }
 
     button {
-      font-family: inherit;
-      font-weight: 700;
       border: none;
       border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.9rem;
       cursor: pointer;
-      transition: transform 0.08s ease, opacity 0.15s ease;
+      padding: 10px 14px;
+      transition: opacity 0.15s ease, transform 0.08s ease;
     }
 
     button:active {
@@ -181,9 +173,7 @@
 
     .btn-primary {
       background: var(--accent);
-      color: #06121e;
-      padding: 10px 16px;
-      font-size: 0.92rem;
+      color: #082f49;
       flex: 1;
       min-width: 120px;
     }
@@ -207,13 +197,13 @@
       color: var(--accent);
     }
 
-    .rest-select {
+    .rest-picker {
       background: var(--surface);
-      color: var(--text);
+      color: var(--muted);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 9px 10px;
-      font-size: 0.82rem;
+      padding: 9px 8px;
+      font-size: 0.8rem;
       font-weight: 600;
     }
 
@@ -226,7 +216,7 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 9px 11px;
+      padding: 9px 10px;
       color: #9ca3af;
       font-style: italic;
       font-family: inherit;
@@ -240,37 +230,30 @@
       border: 1px solid var(--amber-border);
       border-radius: 14px;
       padding: 14px 16px;
-      margin: -2px 0 12px 0;
+      margin: 4px 0 14px 0;
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       gap: 12px;
     }
 
     .inline-rest-label {
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       font-weight: 700;
+      color: var(--amber);
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      color: var(--amber);
-      opacity: 0.9;
     }
 
-    .inline-rest-next {
-      font-size: 0.92rem;
-      font-weight: 700;
+    .inline-rest-sub {
+      font-size: 0.78rem;
       color: var(--amber);
+      opacity: 0.85;
       margin-top: 2px;
     }
 
-    .inline-rest-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .inline-rest-timer {
-      font-size: 1.55rem;
+    .inline-rest-time {
+      font-size: 1.7rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       color: var(--amber);
@@ -282,44 +265,31 @@
       color: var(--amber);
       padding: 8px 12px;
       font-size: 0.8rem;
-      border-radius: 8px;
+      border-radius: 9px;
     }
 
-    .session-actions {
-      display: flex;
-      gap: 10px;
-      margin-top: 18px;
-    }
-
-    .btn-finish {
+    .finish-btn {
+      width: 100%;
       background: var(--green);
       color: #052e16;
       padding: 14px;
       font-size: 1rem;
-      flex: 2;
-    }
-
-    .btn-reset {
-      background: var(--surface);
-      color: var(--muted);
-      border: 1px solid var(--border);
-      padding: 14px;
-      font-size: 0.9rem;
-      flex: 1;
+      border-radius: 12px;
+      margin-top: 8px;
     }
 
     /* Fullscreen Hold Overlay */
     .hold-overlay {
-      display: none;
       position: fixed;
       inset: 0;
-      z-index: 999;
-      background: rgba(7, 13, 24, 0.92);
+      background: rgba(8, 13, 26, 0.92);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
+      z-index: 999;
+      display: none;
       flex-direction: column;
-      justify-content: center;
       align-items: center;
+      justify-content: center;
       text-align: center;
       padding: 24px;
       cursor: pointer;
@@ -330,47 +300,48 @@
       display: flex;
     }
 
-    .overlay-badge {
-      font-size: 0.85rem;
-      font-weight: 800;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 10px;
-    }
-
     .overlay-round-name {
-      font-size: 1.45rem;
+      font-size: 1.15rem;
       font-weight: 700;
-      color: var(--text);
-      margin-bottom: 24px;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 16px;
     }
 
     .overlay-timer {
       font-size: 5.2rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      letter-spacing: -0.03em;
       color: #ffffff;
       line-height: 1;
-      margin-bottom: 32px;
+      margin-bottom: 24px;
     }
 
     .overlay-hint {
       font-size: 0.95rem;
       color: var(--muted);
       background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       padding: 10px 18px;
       border-radius: 999px;
     }
 
     /* Log Screen */
+    .section-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin: 18px 0 10px 0;
+    }
+
     .pb-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .pb-card {
@@ -381,86 +352,69 @@
     }
 
     .pb-card-label {
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       color: var(--muted);
-      font-weight: 600;
       margin-bottom: 4px;
     }
 
     .pb-card-val {
-      font-size: 1.3rem;
+      font-size: 1.25rem;
       font-weight: 800;
       color: var(--accent);
       font-variant-numeric: tabular-nums;
     }
 
     .pb-card-delta {
-      font-size: 0.74rem;
+      font-size: 0.75rem;
       color: var(--green);
       margin-top: 2px;
-      font-weight: 600;
     }
 
-    .backup-bar {
+    .backup-row {
       display: flex;
-      gap: 8px;
-      margin-bottom: 18px;
+      gap: 10px;
+      margin-bottom: 16px;
     }
 
-    .backup-bar button {
+    .backup-row button {
       flex: 1;
-    }
-
-    .section-heading {
-      font-size: 1rem;
-      font-weight: 700;
-      margin: 0 0 10px 0;
-      color: var(--text);
     }
 
     .history-card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 12px;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
     }
 
     .history-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 10px;
-      padding-bottom: 8px;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
       border-bottom: 1px solid var(--border);
     }
 
     .history-date {
+      font-size: 0.84rem;
       font-weight: 700;
-      font-size: 0.9rem;
-    }
-
-    .history-rows {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+      color: var(--text);
     }
 
     .history-row {
       display: flex;
       justify-content: space-between;
-      align-items: center;
       font-size: 0.85rem;
-    }
-
-    .history-row-name {
+      padding: 3px 0;
       color: var(--muted);
     }
 
-    .history-row-time {
+    .history-row span:last-child {
       font-weight: 700;
-      font-variant-numeric: tabular-nums;
       color: var(--text);
+      font-variant-numeric: tabular-nums;
     }
 
     /* Bottom Navigation */
@@ -469,25 +423,21 @@
       bottom: 0;
       left: 0;
       right: 0;
-      background: rgba(17, 28, 46, 0.96);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      background: var(--surface);
       border-top: 1px solid var(--border);
       display: flex;
-      justify-content: center;
       z-index: 100;
       padding-bottom: env(safe-area-inset-bottom);
     }
 
     .nav-btn {
       flex: 1;
-      max-width: 270px;
       background: transparent;
       color: var(--muted);
-      padding: 14px 10px;
+      border-radius: 0;
+      padding: 14px 8px;
       font-size: 0.9rem;
       font-weight: 700;
-      border-radius: 0;
     }
 
     .nav-btn.active {
@@ -497,15 +447,15 @@
   </style>
 </head>
 <body>
-
-  <!-- SCREEN 1: TRAINER -->
-  <div id="screen-trainer" class="screen active">
-    <div class="container">
+  <div class="container">
+    <!-- TRAINING SCREEN -->
+    <div id="screen-trainer" class="screen active">
       <header>
         <div>
           <h1>Apnea Dry Trainer</h1>
-          <div class="subtitle">Dry-Land CO₂ &amp; Max Apnea Session</div>
+          <p class="subtitle">6-Round CO₂ &amp; Max Hold Protocol</p>
         </div>
+        <button type="button" id="resetSessionBtn" class="btn-sec">Reset</button>
       </header>
 
       <div class="safety-banner">
@@ -514,49 +464,44 @@
 
       <div id="roundsContainer"></div>
 
-      <div class="session-actions">
-        <button type="button" id="resetSessionBtn" class="btn-reset">Reset</button>
-        <button type="button" id="finishWorkoutBtn" class="btn-finish">Finish &amp; Log Workout</button>
-      </div>
+      <button type="button" id="finishSessionBtn" class="finish-btn">Finish &amp; Log Workout</button>
     </div>
-  </div>
 
-  <!-- SCREEN 2: LOG & PROGRESSION -->
-  <div id="screen-log" class="screen">
-    <div class="container">
+    <!-- LOG SCREEN -->
+    <div id="screen-log" class="screen">
       <header>
         <div>
           <h1>Progression Log</h1>
-          <div class="subtitle">Personal Bests &amp; Session History</div>
+          <p class="subtitle">Personal Bests &amp; Session History</p>
         </div>
       </header>
 
-      <div class="backup-bar">
+      <div class="section-title">Personal Bests</div>
+      <div id="pbGrid" class="pb-grid"></div>
+
+      <div class="section-title">Data Backup</div>
+      <div class="backup-row">
         <button type="button" id="exportBackupBtn" class="btn-sec">Export Backup</button>
         <button type="button" id="importBackupBtn" class="btn-sec">Import Backup</button>
         <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;" />
       </div>
 
-      <h2 class="section-heading">All-Time Personal Bests</h2>
-      <div id="pbGrid" class="pb-grid"></div>
-
-      <h2 class="section-heading">Session History</h2>
+      <div class="section-title">Completed Sessions</div>
       <div id="historyContainer"></div>
     </div>
   </div>
 
   <!-- FULLSCREEN HOLD OVERLAY -->
   <div id="holdOverlay" class="hold-overlay">
-    <div class="overlay-badge">Breath Hold Active</div>
     <div id="overlayRoundName" class="overlay-round-name">Baseline Max Breath Hold</div>
     <div id="overlayTimer" class="overlay-timer">00:00</div>
-    <div class="overlay-hint">Tap anywhere on screen to stop &amp; record</div>
+    <div class="overlay-hint">Tap anywhere to stop hold</div>
   </div>
 
   <!-- BOTTOM NAVIGATION -->
   <nav class="bottom-nav">
-    <button type="button" id="navTabTrainer" class="nav-btn active">Trainer</button>
-    <button type="button" id="navTabLog" class="nav-btn">Log</button>
+    <button type="button" id="tabTrainerBtn" class="nav-btn active">Trainer</button>
+    <button type="button" id="tabLogBtn" class="nav-btn">Log</button>
   </nav>
 
   <script src="./app.js"></script>
