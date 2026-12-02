@@ -3,28 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0d1117" />
   <title>Apnea Dry Trainer</title>
   <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
   <link rel="apple-touch-icon" href="./icon.png" />
   <style>
     :root {
-      --bg: #0d1117;
-      --surface: #161b22;
-      --card: #1c222b;
-      --border: #2d3542;
-      --text: #f0f6fc;
-      --muted: #8b949e;
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --card: #162032;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-dark: #0284c7;
-      --green: #2ea043;
-      --red: #da3633;
-      --amber: #d29922;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
     }
 
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
 
     html, body {
@@ -32,19 +33,15 @@
       padding: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       overscroll-behavior-y: none;
-    }
-
-    body {
-      padding-bottom: 84px;
+      min-height: 100vh;
     }
 
     .screen {
       display: none;
-      max-width: 560px;
+      padding: 16px 16px 96px;
+      max-width: 540px;
       margin: 0 auto;
-      padding: 16px;
     }
 
     .screen.active {
@@ -56,30 +53,30 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 14px;
-      gap: 10px;
     }
 
     h1 {
-      font-size: 1.35rem;
+      font-size: 1.4rem;
       margin: 0;
       letter-spacing: -0.02em;
     }
 
-    .sub-caption {
-      font-size: 0.8rem;
+    .subtitle {
+      font-size: 0.85rem;
       color: var(--muted);
       margin-top: 2px;
     }
 
     button {
       background: var(--accent);
-      color: #081018;
+      color: #0f172a;
       border: none;
       border-radius: 10px;
-      padding: 10px 14px;
+      padding: 12px 16px;
+      font-size: 0.95rem;
       font-weight: 700;
-      font-size: 0.92rem;
       cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease;
     }
 
     button:active {
@@ -94,12 +91,12 @@
 
     button.green {
       background: var(--green);
-      color: #ffffff;
+      color: #052e16;
     }
 
     button.red {
       background: var(--red);
-      color: #ffffff;
+      color: #fff;
     }
 
     button.sm {
@@ -108,43 +105,30 @@
       border-radius: 8px;
     }
 
-    /* Safety Banner */
-    .safety-banner {
-      background: rgba(210, 153, 34, 0.12);
-      border: 1px solid rgba(210, 153, 34, 0.4);
-      color: #e3b341;
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 0.8rem;
-      margin-bottom: 14px;
-      line-height: 1.35;
-    }
-
-    /* Recovery Banner */
-    .rest-banner {
-      display: none;
-      position: sticky;
-      top: 10px;
-      z-index: 40;
-      background: #0f2942;
+    /* Inline Rest Banner placed between completed and next exercise */
+    .inline-rest-banner {
+      background: linear-gradient(135deg, #0c4a6e, #1e3a8a);
       border: 1px solid var(--accent);
       border-radius: 12px;
       padding: 12px 14px;
-      margin-bottom: 14px;
-      align-items: center;
-      justify-content: space-between;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-    }
-
-    .rest-banner.active {
+      margin: 12px 0;
       display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+      animation: fadeInSlide 0.2s ease-out;
     }
 
-    .rest-label {
+    @keyframes fadeInSlide {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .rest-info-label {
       font-size: 0.78rem;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--accent);
+      letter-spacing: 0.06em;
+      color: #bae6fd;
       font-weight: 700;
     }
 
@@ -152,6 +136,7 @@
       font-size: 1.55rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
+      color: #fff;
     }
 
     /* Round Cards */
@@ -161,19 +146,14 @@
       border-radius: 14px;
       padding: 14px;
       margin-bottom: 12px;
-      transition: border-color 0.2s ease, opacity 0.2s ease;
-    }
-
-    .round-card.holding {
-      border-color: var(--red);
-      box-shadow: 0 0 0 1px rgba(218, 54, 51, 0.4);
+      transition: border-color 0.2s ease;
     }
 
     .round-card.completed {
-      border-color: rgba(46, 160, 67, 0.55);
+      border-color: rgba(34, 197, 94, 0.45);
     }
 
-    .round-top {
+    .round-header {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
@@ -181,29 +161,28 @@
       margin-bottom: 10px;
     }
 
-    .round-title-group {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-
-    .round-name {
+    .round-title {
+      font-size: 1.05rem;
       font-weight: 700;
-      font-size: 1rem;
       display: flex;
       align-items: center;
       gap: 6px;
     }
 
     .round-meta {
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       color: var(--muted);
+      margin-top: 2px;
     }
 
-    .round-actions-top {
-      display: flex;
-      align-items: center;
-      gap: 6px;
+    .pb-badge {
+      font-size: 0.75rem;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      white-space: nowrap;
     }
 
     .note-box {
@@ -219,9 +198,8 @@
       padding: 8px 10px;
       border-radius: 8px;
       font-size: 0.85rem;
-      font-family: inherit;
       resize: vertical;
-      line-height: 1.35;
+      line-height: 1.4;
     }
 
     .note-textarea:focus {
@@ -234,43 +212,38 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      margin-top: 6px;
     }
 
     .hold-display {
-      font-size: 1.65rem;
+      font-size: 1.5rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      letter-spacing: 0.02em;
+      color: var(--text);
     }
 
-    .hold-display.muted {
-      color: var(--muted);
+    .hold-display.recorded {
+      color: var(--green);
     }
 
-    .hold-btn {
-      min-width: 132px;
-      padding: 11px 16px;
-      font-size: 0.95rem;
+    .trophy-icon {
+      font-size: 1.2rem;
     }
 
-    .pr-trophy {
-      font-size: 1.05rem;
-    }
-
-    /* Fullscreen Focus Hold Overlay */
+    /* Fullscreen Hold Overlay */
     .hold-overlay {
-      display: none;
       position: fixed;
       inset: 0;
-      z-index: 200;
-      background: rgba(9, 13, 19, 0.92);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      background: rgba(9, 14, 26, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      z-index: 9999;
+      display: none;
       flex-direction: column;
-      align-items: center;
       justify-content: center;
-      padding: 24px;
+      align-items: center;
       text-align: center;
+      padding: 24px;
       cursor: pointer;
       user-select: none;
     }
@@ -279,53 +252,50 @@
       display: flex;
     }
 
-    .overlay-round-label {
-      font-size: 1.15rem;
+    .overlay-round-name {
+      font-size: 1.25rem;
       font-weight: 700;
       color: var(--accent);
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
     }
 
     .overlay-timer {
-      font-size: clamp(4.2rem, 19vw, 7.5rem);
+      font-size: clamp(4.5rem, 20vw, 7.5rem);
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       color: #ffffff;
       line-height: 1;
-      letter-spacing: -0.02em;
       margin-bottom: 24px;
-      text-shadow: 0 4px 28px rgba(56, 189, 248, 0.25);
     }
 
     .overlay-hint {
       font-size: 0.95rem;
       color: var(--muted);
       background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
       padding: 10px 18px;
       border-radius: 999px;
-      font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.12);
     }
 
-    /* Summary & Log Screen */
+    /* Log Screen */
     .stats-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, 1fr);
       gap: 10px;
       margin-bottom: 16px;
     }
 
-    .stat-box {
+    .stat-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 12px;
     }
 
-    .stat-title {
-      font-size: 0.75rem;
+    .stat-label {
+      font-size: 0.78rem;
       color: var(--muted);
       margin-bottom: 4px;
     }
@@ -333,79 +303,52 @@
     .stat-value {
       font-size: 1.25rem;
       font-weight: 800;
+      color: var(--accent);
       font-variant-numeric: tabular-nums;
     }
 
     .stat-delta {
       font-size: 0.75rem;
-      margin-top: 3px;
       color: var(--green);
-      font-weight: 600;
-    }
-
-    .pb-list {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      margin-bottom: 16px;
-    }
-
-    .pb-row {
-      display: flex;
-      justify-content: space-between;
-      padding: 7px 0;
-      border-bottom: 1px solid var(--border);
-      font-size: 0.88rem;
-    }
-
-    .pb-row:last-child {
-      border-bottom: none;
+      margin-top: 2px;
     }
 
     .log-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px;
-      margin-bottom: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
     }
 
     .log-card-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
-      font-weight: 700;
-      font-size: 0.9rem;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
     }
 
-    .log-times-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px 12px;
-      font-size: 0.82rem;
-    }
-
-    .log-item {
+    .log-row {
       display: flex;
       justify-content: space-between;
-      color: var(--muted);
+      font-size: 0.88rem;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.35);
     }
 
-    .log-item span:last-child {
-      color: var(--text);
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
+    .log-row:last-child {
+      border-bottom: none;
     }
 
-    .backup-bar {
+    .backup-actions {
       display: flex;
-      gap: 8px;
+      gap: 10px;
       margin-top: 16px;
     }
 
-    .backup-bar button {
+    .backup-actions button {
       flex: 1;
     }
 
@@ -415,10 +358,11 @@
       bottom: 0;
       left: 0;
       right: 0;
-      background: var(--surface);
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(10px);
       border-top: 1px solid var(--border);
       display: flex;
-      z-index: 50;
+      z-index: 500;
       padding-bottom: env(safe-area-inset-bottom);
     }
 
@@ -428,7 +372,7 @@
       color: var(--muted);
       border-radius: 0;
       padding: 14px 8px;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       font-weight: 700;
       border-top: 2px solid transparent;
     }
@@ -438,134 +382,68 @@
       border-top-color: var(--accent);
     }
 
-    /* Modal */
-    .modal-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.72);
-      z-index: 100;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-
-    .modal-backdrop.active {
-      display: flex;
-    }
-
-    .modal-box {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-      max-width: 380px;
-      width: 100%;
-    }
-
-    .modal-actions {
-      display: flex;
-      gap: 10px;
-      margin-top: 16px;
-    }
-
-    .modal-actions button {
-      flex: 1;
+    .safety-note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 14px;
+      line-height: 1.4;
     }
   </style>
 </head>
 <body>
 
-  <!-- TRAINING SCREEN -->
+  <!-- FULLSCREEN HOLD OVERLAY -->
+  <div id="holdOverlay" class="hold-overlay">
+    <div id="overlayRoundName" class="overlay-round-name">Baseline Max Hold</div>
+    <div id="overlayTimerDisplay" class="overlay-timer">00:00</div>
+    <div class="overlay-hint">Tap anywhere on screen to stop</div>
+  </div>
+
+  <!-- SCREEN 1: TRAINING -->
   <div id="screen-train" class="screen active">
     <header>
       <div>
         <h1>Apnea Dry Trainer</h1>
-        <div class="sub-caption">6-Round CO₂ &amp; Max Hold Protocol</div>
+        <div class="subtitle">6-Round CO₂ &amp; Max Hold Protocol</div>
       </div>
-      <div style="display:flex; gap:8px;">
-        <button type="button" id="resetSessionBtn" class="sec sm">Reset</button>
-        <button type="button" id="finishSessionBtn" class="green sm">Finish Workout</button>
-      </div>
+      <button type="button" class="sec sm" id="resetSessionBtn">Reset</button>
     </header>
 
-    <div class="safety-banner">
-      <strong>Dry Training Only:</strong> Always sit or lie down comfortably. Never practice breath-hold tables in or near water without direct supervision.
-    </div>
-
-    <div id="recoveryBanner" class="rest-banner">
-      <div>
-        <div class="rest-label" id="recoveryLabel">Recovery Interval</div>
-        <div class="rest-time" id="recoveryCountdown">00:45</div>
-      </div>
-      <button type="button" id="skipRecoveryBtn" class="sec sm">Skip Rest</button>
-    </div>
-
     <div id="roundsContainer"></div>
+
+    <button type="button" class="green" id="finishSessionBtn" style="width: 100%; margin-top: 8px; padding: 14px; font-size: 1rem;">
+      Finish &amp; Log Workout
+    </button>
+
+    <div class="safety-note">
+      Dry-land training only. Always sit or lie down comfortably—never practice breath-holds in water alone.
+    </div>
   </div>
 
-  <!-- LOG SCREEN -->
+  <!-- SCREEN 2: PROGRESSION LOG -->
   <div id="screen-log" class="screen">
     <header>
       <div>
-        <h1>Progression Log</h1>
-        <div class="sub-caption">Personal Bests &amp; Session History</div>
+        <h1>Training Log</h1>
+        <div class="subtitle">Personal Bests &amp; Session History</div>
       </div>
     </header>
 
-    <div class="stats-grid">
-      <div class="stat-box">
-        <div class="stat-title">Baseline Max PB</div>
-        <div class="stat-value" id="statBaselinePb">--:--</div>
-        <div class="stat-delta" id="statBaselineDelta">No sessions yet</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-title">Final Max PB</div>
-        <div class="stat-value" id="statFinalPb">--:--</div>
-        <div class="stat-delta" id="statFinalDelta">No sessions yet</div>
-      </div>
-    </div>
-
-    <div class="pb-list">
-      <div style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">All-Time Round Records</div>
-      <div id="allPbsContainer"></div>
-    </div>
-
-    <div style="font-weight:700; font-size:0.95rem; margin-bottom:10px;">Completed Sessions</div>
+    <div id="pbSummaryGrid" class="stats-grid"></div>
     <div id="sessionHistoryContainer"></div>
 
-    <div class="backup-bar">
-      <button type="button" id="exportBackupBtn" class="sec">Export Backup</button>
-      <button type="button" id="importBackupBtn" class="sec">Import Backup</button>
+    <div class="backup-actions">
+      <button type="button" class="sec" id="exportBackupBtn">Export Backup</button>
+      <button type="button" class="sec" id="importBackupBtn">Import Backup</button>
       <input type="file" id="importFileInput" accept=".json" style="display:none;" />
-    </div>
-  </div>
-
-  <!-- FULLSCREEN FOCUS HOLD OVERLAY -->
-  <div id="holdFocusOverlay" class="hold-overlay">
-    <div class="overlay-round-label" id="overlayRoundName">Baseline Max Breath Hold</div>
-    <div class="overlay-timer" id="overlayTimerDisplay">00:00</div>
-    <div class="overlay-hint">Tap anywhere on screen to stop</div>
-  </div>
-
-  <!-- FINISH CONFIRMATION MODAL -->
-  <div id="finishModal" class="modal-backdrop">
-    <div class="modal-box">
-      <h3 style="margin:0 0 8px 0;">Finish &amp; Save Session?</h3>
-      <p style="margin:0; color:var(--muted); font-size:0.88rem; line-height:1.4;">
-        Your recorded breath-hold times and any new Personal Records will be saved to your Progression Log.
-      </p>
-      <div class="modal-actions">
-        <button type="button" id="cancelFinishBtn" class="sec">Keep Training</button>
-        <button type="button" id="confirmFinishBtn" class="green">Save Session</button>
-      </div>
     </div>
   </div>
 
   <!-- BOTTOM NAVIGATION -->
   <nav class="bottom-nav">
-    <button type="button" id="navTabTrain" class="nav-tab active">Training</button>
-    <button type="button" id="navTabLog" class="nav-tab">Log</button>
+    <button type="button" class="nav-tab active" id="tabTrain">Training</button>
+    <button type="button" class="nav-tab" id="tabLog">Log</button>
   </nav>
 
   <script src="./app.js"></script>
