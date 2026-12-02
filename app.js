@@ -1,56 +1,56 @@
 (function() {
   var DEFAULT_ROUNDS = [
     {
-      id: 'baseline_max',
-      badge: 'Baseline',
-      isCo2: false,
+      key: 'baseline_max',
+      badge: 'Max Hold',
+      type: 'max',
       name: 'Baseline Max Breath Hold',
       defaultRest: 45,
       defaultNote: 'Take 2 minutes of deep, relaxed breathing before starting the timer.'
     },
     {
-      id: 'co2_1',
+      key: 'co2_1',
       badge: 'CO₂ Round 1',
-      isCo2: true,
-      name: 'CO₂ Hold #1',
+      type: 'co2',
+      name: 'CO2 Hold #1',
       defaultRest: 45,
       defaultNote: 'Exhale completely before starting the timer.'
     },
     {
-      id: 'co2_2',
+      key: 'co2_2',
       badge: 'CO₂ Round 2',
-      isCo2: true,
-      name: 'CO₂ Hold #2',
+      type: 'co2',
+      name: 'CO2 Hold #2',
       defaultRest: 45,
       defaultNote: 'Exhale completely before starting the timer.'
     },
     {
-      id: 'co2_3',
+      key: 'co2_3',
       badge: 'CO₂ Round 3',
-      isCo2: true,
-      name: 'CO₂ Hold #3',
+      type: 'co2',
+      name: 'CO2 Hold #3',
       defaultRest: 45,
       defaultNote: 'Exhale completely before starting the timer.'
     },
     {
-      id: 'co2_4',
+      key: 'co2_4',
       badge: 'CO₂ Round 4',
-      isCo2: true,
-      name: 'CO₂ Hold #4',
+      type: 'co2',
+      name: 'CO2 Hold #4',
       defaultRest: 120,
       defaultNote: 'Exhale completely before starting the timer.'
     },
     {
-      id: 'final_max',
-      badge: 'Peak Hold',
-      isCo2: false,
+      key: 'final_max',
+      badge: 'Max Hold',
+      type: 'max',
       name: 'Final Max Breath Hold',
       defaultRest: 0,
       defaultNote: 'After the interval timer ends, take 3 deep breaths, hold on the final inhale, and start the timer.'
     }
   ];
 
-  var REST_CHOICES = [
+  var REST_OPTIONS = [
     { label: '15s', sec: 15 },
     { label: '30s', sec: 30 },
     { label: '45s', sec: 45 },
@@ -61,7 +61,7 @@
     { label: '2m', sec: 120 }
   ];
 
-  function safeLoad(key, fallback) {
+  function safeReadStorage(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
       return raw ? JSON.parse(raw) : fallback;
@@ -70,27 +70,42 @@
     }
   }
 
-  function safeSave(key, val) {
+  function safeWriteStorage(key, val) {
     try {
       localStorage.setItem(key, JSON.stringify(val));
     } catch (e) {}
   }
 
-  var sessions = safeLoad('apnea_sessions', []);
-  var personalBests = safeLoad('apnea_pbs', {});
-  var customNotes = safeLoad('apnea_custom_notes', {});
-  var customRests = safeLoad('apnea_custom_rests', {});
+  var sessions = safeReadStorage('apnea_sessions', []);
+  var personalBests = safeReadStorage('apnea_pbs', {});
+  var customNotes = safeReadStorage('apnea_custom_notes', {});
+  var customRests = safeReadStorage('apnea_custom_rests', {});
 
-  var currentSession = [];
+  var sessionState = DEFAULT_ROUNDS.map(function(r) {
+    return {
+      key: r.key,
+      badge: r.badge,
+      type: r.type,
+      name: r.name,
+      seconds: null,
+      isPR: false,
+      noteOpen: false,
+      restSec: typeof customRests[r.key] === 'number' ? customRests[r.key] : r.defaultRest,
+      note: typeof customNotes[r.key] === 'string' ? customNotes[r.key] : r.defaultNote
+    };
+  });
+
+  // Active Hold Timer State
   var activeHoldIdx = null;
   var holdStartTime = 0;
+  var holdElapsedSec = 0;
   var holdInterval = null;
   var wakeLock = null;
 
+  // Inline Rest Timer State
   var restAfterIdx = null;
   var restSecondsLeft = 0;
   var restInterval = null;
-
   var audioCtx = null;
 
   function escapeHtml(str) {
@@ -101,130 +116,117 @@
       .replace(/"/g, '&quot;');
   }
 
-  function formatSec(totalSec) {
-    if (totalSec === null || totalSec === undefined || isNaN(totalSec)) return '--:--';
-    var s = Math.max(0, Math.floor(totalSec));
-    var mins = Math.floor(s / 60);
-    var secs = s % 60;
-    return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
-  }
-
-  function initSessionState() {
-    currentSession = DEFAULT_ROUNDS.map(function(r) {
-      var savedNote = Object.prototype.hasOwnProperty.call(customNotes, r.id)
-        ? customNotes[r.id]
-        : r.defaultNote;
-      var savedRest = Object.prototype.hasOwnProperty.call(customRests, r.id)
-        ? customRests[r.id]
-        : r.defaultRest;
-
-      return {
-        id: r.id,
-        badge: r.badge,
-        isCo2: r.isCo2,
-        name: r.name,
-        restSec: savedRest,
-        note: savedNote,
-        noteOpen: false,
-        seconds: null,
-        isPR: false
-      };
-    });
+  function formatMMSS(sec) {
+    if (sec === null || sec === undefined || isNaN(sec)) return '--:--';
+    var sTotal = Math.max(0, Math.floor(sec));
+    var m = String(Math.floor(sTotal / 60)).padStart(2, '0');
+    var s = String(sTotal % 60).padStart(2, '0');
+    return m + ':' + s;
   }
 
   // ==================== AUDIO & WAKE LOCK ====================
   function unlockAudio() {
-    try {
-      if (!audioCtx) {
-        var Ctx = window.AudioContext || window.webkitAudioContext;
-        if (Ctx) audioCtx = new Ctx();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-    } catch (e) {}
+    if (!audioCtx) {
+      var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) audioCtx = new AudioContextClass();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
   }
 
-  function playRestDoneSound() {
+  function playRestEndSound() {
     try {
       unlockAudio();
       if (!audioCtx) return;
       var now = audioCtx.currentTime;
-      [880, 1318.5].forEach(function(freq, i) {
-        var osc = audioCtx.createOscillator();
-        var gain = audioCtx.createGain();
-        var t = now + i * 0.14;
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.32, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(t);
-        osc.stop(t + 0.65);
-      });
+
+      var osc1 = audioCtx.createOscillator();
+      var gain1 = audioCtx.createGain();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(880, now);
+      gain1.gain.setValueAtTime(0.35, now);
+      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      osc1.connect(gain1);
+      gain1.connect(audioCtx.destination);
+      osc1.start(now);
+      osc1.stop(now + 0.5);
+
+      var osc2 = audioCtx.createOscillator();
+      var gain2 = audioCtx.createGain();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(1318.5, now + 0.15);
+      gain2.gain.setValueAtTime(0.35, now + 0.15);
+      gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+      osc2.connect(gain2);
+      gain2.connect(audioCtx.destination);
+      osc2.start(now + 0.15);
+      osc2.stop(now + 0.8);
     } catch (e) {}
   }
 
-  function playPRFanfare() {
+  function playPRSound() {
     try {
       unlockAudio();
       if (!audioCtx) return;
       var now = audioCtx.currentTime;
-      [523.25, 659.25, 783.99, 1046.5].forEach(function(freq, i) {
+      var notes = [523.25, 659.25, 783.99, 1046.50];
+      notes.forEach(function(freq, idx) {
         var osc = audioCtx.createOscillator();
         var gain = audioCtx.createGain();
-        var t = now + i * 0.08;
-        var dur = i === 3 ? 0.55 : 0.22;
+        var start = now + (idx * 0.08);
+        var dur = idx === notes.length - 1 ? 0.55 : 0.22;
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.28, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.3, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
-        osc.start(t);
-        osc.stop(t + dur);
+        osc.start(start);
+        osc.stop(start + dur);
       });
     } catch (e) {}
   }
 
   function requestWakeLock() {
-    try {
-      if ('wakeLock' in navigator) {
-        navigator.wakeLock.request('screen').then(function(lock) {
-          wakeLock = lock;
-        }).catch(function() {});
-      }
-    } catch (e) {}
+    if ('wakeLock' in navigator) {
+      navigator.wakeLock.request('screen').then(function(lock) {
+        wakeLock = lock;
+      }).catch(function() {});
+    }
   }
 
   function releaseWakeLock() {
-    try {
-      if (wakeLock) {
-        wakeLock.release();
-        wakeLock = null;
-      }
-    } catch (e) {}
+    if (wakeLock) {
+      wakeLock.release().catch(function() {});
+      wakeLock = null;
+    }
   }
 
-  // ==================== HOLD OVERLAY TIMER ====================
+  // ==================== HOLD & REST TIMERS ====================
   function startHold(idx) {
     unlockAudio();
     stopRestTimer(false);
+
     activeHoldIdx = idx;
+    holdElapsedSec = 0;
     holdStartTime = Date.now();
 
-    var round = currentSession[idx];
-    document.getElementById('overlayRoundName').textContent = round.name;
-    document.getElementById('overlayTimer').textContent = '00:00';
-    document.getElementById('holdOverlay').classList.add('active');
+    var overlay = document.getElementById('holdOverlay');
+    var nameEl = document.getElementById('overlayRoundName');
+    var timerEl = document.getElementById('overlayTimer');
+
+    if (nameEl) nameEl.textContent = sessionState[idx].name;
+    if (timerEl) timerEl.textContent = '00:00';
+    if (overlay) overlay.classList.add('active');
 
     requestWakeLock();
+
     clearInterval(holdInterval);
     holdInterval = setInterval(function() {
-      var elapsed = Math.floor((Date.now() - holdStartTime) / 1000);
-      document.getElementById('overlayTimer').textContent = formatSec(elapsed);
-    }, 200);
+      holdElapsedSec = Math.floor((Date.now() - holdStartTime) / 1000);
+      if (timerEl) timerEl.textContent = formatMMSS(holdElapsedSec);
+    }, 250);
   }
 
   function stopHold() {
@@ -233,31 +235,33 @@
     holdInterval = null;
     releaseWakeLock();
 
-    var elapsed = Math.max(1, Math.floor((Date.now() - holdStartTime) / 1000));
     var idx = activeHoldIdx;
     activeHoldIdx = null;
 
-    document.getElementById('holdOverlay').classList.remove('active');
+    var finalSec = Math.max(1, Math.floor((Date.now() - holdStartTime) / 1000));
+    var item = sessionState[idx];
+    item.seconds = finalSec;
 
-    var round = currentSession[idx];
-    round.seconds = elapsed;
-
-    var prevPB = personalBests[round.id] || 0;
-    if (elapsed > prevPB) {
-      round.isPR = true;
-      playPRFanfare();
+    var prevBest = personalBests[item.key] || 0;
+    if (finalSec > prevBest) {
+      item.isPR = true;
+      personalBests[item.key] = finalSec;
+      safeWriteStorage('apnea_pbs', personalBests);
+      playPRSound();
     } else {
-      round.isPR = false;
+      item.isPR = false;
     }
 
-    if (idx < currentSession.length - 1 && round.restSec > 0) {
-      startRestTimer(idx, round.restSec);
+    var overlay = document.getElementById('holdOverlay');
+    if (overlay) overlay.classList.remove('active');
+
+    if (idx < sessionState.length - 1 && item.restSec > 0) {
+      startRestTimer(idx, item.restSec);
     } else {
       renderTrainer();
     }
   }
 
-  // ==================== INLINE RECOVERY TIMER ====================
   function startRestTimer(afterIdx, seconds) {
     clearInterval(restInterval);
     restAfterIdx = afterIdx;
@@ -271,14 +275,12 @@
         clearInterval(restInterval);
         restInterval = null;
         restAfterIdx = null;
-        playRestDoneSound();
+        playRestEndSound();
         if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
         renderTrainer();
       } else {
-        var timerEl = document.getElementById('inlineRestCountdown');
-        if (timerEl) {
-          timerEl.textContent = formatSec(restSecondsLeft);
-        }
+        var display = document.getElementById('inlineRestCountdown');
+        if (display) display.textContent = formatMMSS(restSecondsLeft);
       }
     }, 1000);
   }
@@ -287,9 +289,7 @@
     clearInterval(restInterval);
     restInterval = null;
     restAfterIdx = null;
-    if (shouldRender !== false) {
-      renderTrainer();
-    }
+    if (shouldRender !== false) renderTrainer();
   }
 
   function scrollToInlineRest() {
@@ -306,106 +306,89 @@
     var container = document.getElementById('roundsContainer');
     if (!container) return;
 
-    var html = currentSession.map(function(round, idx) {
-      var isDone = round.seconds !== null;
+    var html = '';
+    sessionState.forEach(function(item, idx) {
+      var isDone = item.seconds !== null;
       var cardClass = 'round-card' + (isDone ? ' completed' : '');
-      var badgeClass = 'round-badge' + (round.isCo2 ? ' co2' : '');
-      var trophy = round.isPR ? '<span>🏆</span>' : '';
-      var timeDisplay = isDone
-        ? '<div class="recorded-time">' + formatSec(round.seconds) + '</div>'
-        : '<div class="recorded-time pending">--:--</div>';
-
-      var pbVal = personalBests[round.id];
-      var pbText = pbVal ? ('Personal Best: ' + formatSec(pbVal)) : 'No record yet';
-
+      var badgeClass = 'round-badge ' + item.type;
+      var trophy = item.isPR ? '<span>🏆</span>' : '';
+      var pbVal = personalBests[item.key] ? formatMMSS(personalBests[item.key]) : '--:--';
+      var readoutClass = 'time-readout' + (isDone ? ' recorded' : '');
       var btnLabel = isDone ? 'Redo Hold' : 'Start Hold';
-      var btnClass = 'btn-primary' + (isDone ? ' done-state' : '');
+      var hasCustomNote = item.note && item.note.trim().length > 0;
 
-      var hasNote = Boolean(round.note && round.note.trim().length > 0);
-      var noteBtnClass = 'btn-sec' + (hasNote ? ' has-note' : '');
-
-      var restSelectHtml = '';
-      if (idx < currentSession.length - 1) {
-        var opts = REST_CHOICES.map(function(opt) {
-          var sel = opt.sec === round.restSec ? ' selected' : '';
-          return '<option value="' + opt.sec + '"' + sel + '>Rest: ' + opt.label + '</option>';
+      var restSelectorHtml = '';
+      if (idx < sessionState.length - 1) {
+        var opts = REST_OPTIONS.map(function(o) {
+          var sel = o.sec === item.restSec ? ' selected' : '';
+          return '<option value="' + o.sec + '"' + sel + '>' + o.label + '</option>';
         }).join('');
-        restSelectHtml = '<select class="rest-select" data-action="change-rest" data-idx="' + idx + '">' + opts + '</select>';
-      }
-
-      var noteBoxHtml = round.noteOpen
-        ? '<div class="note-box">' +
-            '<textarea class="note-textarea" rows="2" data-action="edit-note" data-idx="' + idx + '">' + escapeHtml(round.note) + '</textarea>' +
-          '</div>'
-        : '';
-
-      var inlineRestHtml = '';
-      if (restAfterIdx === idx && restSecondsLeft > 0) {
-        var nextRound = currentSession[idx + 1];
-        var nextName = nextRound ? nextRound.name : 'Next Round';
-        inlineRestHtml =
-          '<div id="inlineRestCard" class="inline-rest-card">' +
-            '<div>' +
-              '<div class="inline-rest-label">Recovery Interval</div>' +
-              '<div class="inline-rest-next">Next: ' + escapeHtml(nextName) + '</div>' +
-            '</div>' +
-            '<div class="inline-rest-right">' +
-              '<div id="inlineRestCountdown" class="inline-rest-timer">' + formatSec(restSecondsLeft) + '</div>' +
-              '<button type="button" class="btn-skip-rest" data-action="skip-rest">Skip</button>' +
-            '</div>' +
+        restSelectorHtml =
+          '<div class="rest-row">' +
+            '<span>Recovery interval after round</span>' +
+            '<select class="rest-select" data-rest-idx="' + idx + '">' + opts + '</select>' +
           '</div>';
       }
 
-      return '<div class="' + cardClass + '">' +
-        '<div class="round-top">' +
-          '<div class="round-title-wrap">' +
-            '<span class="' + badgeClass + '">' + escapeHtml(round.badge) + '</span>' +
-            '<h3 class="round-title">' + trophy + escapeHtml(round.name) + '</h3>' +
-            '<div class="pb-sub">' + pbText + '</div>' +
+      html +=
+        '<div class="' + cardClass + '">' +
+          '<div class="round-header">' +
+            '<div>' +
+              '<div class="' + badgeClass + '">' + escapeHtml(item.badge) + '</div>' +
+              '<div class="round-title">' + escapeHtml(item.name) + trophy + '</div>' +
+            '</div>' +
+            '<div class="pb-pill">PB: ' + pbVal + '</div>' +
           '</div>' +
-          timeDisplay +
-        '</div>' +
-        '<div class="round-controls">' +
-          '<button type="button" class="' + btnClass + '" data-action="start-hold" data-idx="' + idx + '">' + btnLabel + '</button>' +
-          '<button type="button" class="' + noteBtnClass + '" data-action="toggle-note" data-idx="' + idx + '">Notes</button>' +
-          restSelectHtml +
-        '</div>' +
-        noteBoxHtml +
-      '</div>' + inlineRestHtml;
-    }).join('');
+          '<div class="round-controls">' +
+            '<div class="' + readoutClass + '">' + formatMMSS(item.seconds) + '</div>' +
+            '<div class="btn-group">' +
+              '<button type="button" class="btn-secondary btn-sm' + (hasCustomNote ? ' has-note' : '') + '" data-note-toggle="' + idx + '">Notes</button>' +
+              '<button type="button" class="btn-primary" data-start-idx="' + idx + '">' + btnLabel + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="note-drawer' + (item.noteOpen ? ' open' : '') + '">' +
+            '<textarea class="note-textarea" rows="2" data-note-idx="' + idx + '">' + escapeHtml(item.note) + '</textarea>' +
+          '</div>' +
+          restSelectorHtml +
+        '</div>';
+
+      if (restAfterIdx === idx) {
+        var nextName = sessionState[idx + 1] ? sessionState[idx + 1].name : 'Next Round';
+        html +=
+          '<div id="inlineRestCard" class="inline-rest-card">' +
+            '<div>' +
+              '<div class="inline-rest-label">Recovery Interval</div>' +
+              '<div class="inline-rest-sub">Up next: ' + escapeHtml(nextName) + '</div>' +
+            '</div>' +
+            '<div style="display:flex; align-items:center; gap:10px;">' +
+              '<div id="inlineRestCountdown" class="inline-rest-timer">' + formatMMSS(restSecondsLeft) + '</div>' +
+              '<button type="button" id="skipRestBtn" class="btn-skip-rest">Skip</button>' +
+            '</div>' +
+          '</div>';
+      }
+    });
 
     container.innerHTML = html;
   }
 
-  // ==================== FINISH & LOG ====================
-  function finishWorkout() {
-    var recorded = currentSession.filter(function(r) { return r.seconds !== null; });
+  // ==================== FINISH SESSION & LOG SCREEN ====================
+  function finishSession() {
+    var recorded = sessionState.filter(function(r) { return r.seconds !== null; });
     if (recorded.length === 0) {
-      alert('Record at least one breath-hold before logging the workout.');
+      alert('Complete at least one breath-hold before finishing your workout.');
       return;
     }
 
-    stopRestTimer(false);
-
     var now = new Date();
-    var dateStr = now.toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    }) + ' • ' + now.toLocaleTimeString(undefined, {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
+    var datePart = now.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    var timePart = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
 
-    var entry = {
+    var newEntry = {
       id: Date.now().toString(),
-      date: dateStr,
-      rounds: currentSession.map(function(r) {
-        if (r.seconds !== null && r.seconds > (personalBests[r.id] || 0)) {
-          personalBests[r.id] = r.seconds;
-        }
+      date: datePart + ' • ' + timePart,
+      holds: sessionState.map(function(r) {
         return {
-          id: r.id,
+          key: r.key,
           name: r.name,
           seconds: r.seconds,
           isPR: r.isPR
@@ -413,13 +396,17 @@
       })
     };
 
-    sessions.unshift(entry);
-    safeSave('apnea_sessions', sessions);
-    safeSave('apnea_pbs', personalBests);
+    sessions.unshift(newEntry);
+    safeWriteStorage('apnea_sessions', sessions);
 
-    initSessionState();
+    stopRestTimer(false);
+    sessionState.forEach(function(r) {
+      r.seconds = null;
+      r.isPR = false;
+    });
+
     renderTrainer();
-    switchTab('log');
+    switchScreen('log');
   }
 
   function renderLogScreen() {
@@ -427,45 +414,36 @@
     var historyContainer = document.getElementById('historyContainer');
     if (!pbGrid || !historyContainer) return;
 
-    var oldestSession = sessions.length > 0 ? sessions[sessions.length - 1] : null;
-
     pbGrid.innerHTML = DEFAULT_ROUNDS.map(function(r) {
-      var pb = personalBests[r.id];
-      var deltaHtml = '';
-      if (pb && oldestSession && Array.isArray(oldestSession.rounds)) {
-        var firstMatch = oldestSession.rounds.find(function(item) { return item.id === r.id; });
-        if (firstMatch && typeof firstMatch.seconds === 'number' && pb > firstMatch.seconds) {
-          deltaHtml = '<div class="pb-card-delta">+' + (pb - firstMatch.seconds) + 's vs first</div>';
-        }
-      }
-
+      var best = personalBests[r.key];
       return '<div class="pb-card">' +
         '<div class="pb-card-label">' + escapeHtml(r.name) + '</div>' +
-        '<div class="pb-card-val">' + (pb ? formatSec(pb) : '--:--') + '</div>' +
-        deltaHtml +
+        '<div class="pb-card-val">' + (best ? formatMMSS(best) : '--:--') + '</div>' +
       '</div>';
     }).join('');
 
     if (sessions.length === 0) {
-      historyContainer.innerHTML = '<div style="color:var(--muted); text-align:center; padding:28px 14px; background:var(--card); border:1px dashed var(--border); border-radius:12px;">No sessions logged yet.</div>';
+      historyContainer.innerHTML = '<div class="history-card" style="text-align:center; color:var(--muted);">No sessions logged yet.</div>';
       return;
     }
 
     historyContainer.innerHTML = sessions.map(function(sess) {
-      var rowsHtml = (sess.rounds || []).map(function(r) {
-        var trophy = r.isPR ? '🏆 ' : '';
+      var rows = (sess.holds || []).map(function(h) {
+        var valStr = (h.seconds !== null && h.seconds !== undefined)
+          ? (formatMMSS(h.seconds) + (h.isPR ? ' 🏆' : ''))
+          : '--:--';
         return '<div class="history-row">' +
-          '<span class="history-row-name">' + escapeHtml(r.name) + '</span>' +
-          '<span class="history-row-time">' + trophy + formatSec(r.seconds) + '</span>' +
+          '<span>' + escapeHtml(h.name) + '</span>' +
+          '<span>' + valStr + '</span>' +
         '</div>';
       }).join('');
 
       return '<div class="history-card">' +
         '<div class="history-header">' +
           '<span class="history-date">' + escapeHtml(sess.date) + '</span>' +
-          '<button type="button" class="btn-sec" style="padding:4px 9px; font-size:0.75rem;" data-action="delete-session" data-id="' + escapeHtml(sess.id) + '">✕</button>' +
+          '<button type="button" class="btn-secondary btn-sm" data-del-session="' + escapeHtml(sess.id) + '">✕</button>' +
         '</div>' +
-        '<div class="history-rows">' + rowsHtml + '</div>' +
+        rows +
       '</div>';
     }).join('');
   }
@@ -476,10 +454,10 @@
       app: 'ApneaDryTrainer',
       version: 3,
       exportedAt: new Date().toISOString(),
-      sessions: sessions,
-      personalBests: personalBests,
-      customNotes: customNotes,
-      customRests: customRests
+      logs: sessions,
+      pbs: personalBests,
+      notes: customNotes,
+      rests: customRests
     };
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
@@ -492,53 +470,52 @@
     URL.revokeObjectURL(url);
   }
 
-  function handleImportFile(e) {
+  function handleImport(e) {
     var file = e.target.files[0];
     if (!file) return;
     var reader = new FileReader();
-    reader.onload = function(ev) {
+    reader.onload = function(evt) {
       try {
-        var data = JSON.parse(ev.target.result);
-        if (!data || typeof data !== 'object') {
+        var data = JSON.parse(evt.target.result);
+        var importedSessions = Array.isArray(data.logs) ? data.logs
+          : (Array.isArray(data.sessions) ? data.sessions : null);
+
+        if (!data || !importedSessions) {
           alert('Invalid backup file format.');
           return;
         }
 
-        // Support both v3 (sessions/rounds) and v2 (logs/holds)
-        if (Array.isArray(data.sessions)) {
-          sessions = data.sessions;
-          personalBests = data.personalBests || data.pbs || {};
-          customNotes = data.customNotes || data.notes || {};
-          customRests = data.customRests || {};
-        } else if (Array.isArray(data.logs)) {
-          sessions = data.logs.map(function(log) {
-            return {
-              id: log.id || Date.now().toString(),
-              date: log.date || '',
-              rounds: (log.holds || []).map(function(h) {
-                return {
-                  id: h.key || h.id,
-                  name: h.name,
-                  seconds: h.seconds,
-                  isPR: Boolean(h.isPR)
-                };
-              })
-            };
-          });
-          personalBests = data.pbs || data.personalBests || {};
-          customNotes = data.notes || data.customNotes || {};
-          customRests = data.customRests || {};
-        } else {
-          alert('Invalid backup file format.');
-          return;
-        }
+        sessions = importedSessions.map(function(s) {
+          var rawHolds = Array.isArray(s.holds) ? s.holds : (Array.isArray(s.rounds) ? s.rounds : []);
+          return {
+            id: s.id || String(Date.now()),
+            date: s.date || 'Imported Session',
+            holds: rawHolds.map(function(h) {
+              return {
+                key: h.key || h.id || '',
+                name: h.name || '',
+                seconds: typeof h.seconds === 'number' ? h.seconds : null,
+                isPR: Boolean(h.isPR)
+              };
+            })
+          };
+        });
 
-        safeSave('apnea_sessions', sessions);
-        safeSave('apnea_pbs', personalBests);
-        safeSave('apnea_custom_notes', customNotes);
-        safeSave('apnea_custom_rests', customRests);
+        personalBests = data.pbs || data.personalBests || {};
+        customNotes = data.notes || data.customNotes || {};
+        customRests = data.rests || data.customRests || {};
 
-        initSessionState();
+        safeWriteStorage('apnea_sessions', sessions);
+        safeWriteStorage('apnea_pbs', personalBests);
+        safeWriteStorage('apnea_custom_notes', customNotes);
+        safeWriteStorage('apnea_custom_rests', customRests);
+
+        sessionState.forEach(function(r, idx) {
+          var def = DEFAULT_ROUNDS[idx];
+          r.note = typeof customNotes[r.key] === 'string' ? customNotes[r.key] : def.defaultNote;
+          r.restSec = typeof customRests[r.key] === 'number' ? customRests[r.key] : def.defaultRest;
+        });
+
         renderTrainer();
         renderLogScreen();
         alert('Backup restored successfully!');
@@ -551,98 +528,105 @@
   }
 
   // ==================== NAVIGATION & EVENTS ====================
-  function switchTab(tab) {
-    document.querySelectorAll('.screen').forEach(function(s) { s.classList.remove('active'); });
-    document.getElementById('navTabTrainer').classList.toggle('active', tab === 'trainer');
-    document.getElementById('navTabLog').classList.toggle('active', tab === 'log');
+  function switchScreen(name) {
+    var trainerScreen = document.getElementById('screen-trainer');
+    var logScreen = document.getElementById('screen-log');
+    var tabTrainer = document.getElementById('tabTrainer');
+    var tabLog = document.getElementById('tabLog');
 
-    if (tab === 'log') {
+    if (name === 'log') {
+      if (trainerScreen) trainerScreen.classList.remove('active');
+      if (logScreen) logScreen.classList.add('active');
+      if (tabTrainer) tabTrainer.classList.remove('active');
+      if (tabLog) tabLog.classList.add('active');
       renderLogScreen();
-      document.getElementById('screen-log').classList.add('active');
     } else {
+      if (logScreen) logScreen.classList.remove('active');
+      if (trainerScreen) trainerScreen.classList.add('active');
+      if (tabLog) tabLog.classList.remove('active');
+      if (tabTrainer) tabTrainer.classList.add('active');
       renderTrainer();
-      document.getElementById('screen-trainer').classList.add('active');
     }
     window.scrollTo(0, 0);
   }
 
-  function bindEvents() {
-    document.getElementById('navTabTrainer').addEventListener('click', function() {
-      switchTab('trainer');
-    });
+  function init() {
+    renderTrainer();
 
-    document.getElementById('navTabLog').addEventListener('click', function() {
-      switchTab('log');
-    });
+    var overlay = document.getElementById('holdOverlay');
+    if (overlay) {
+      overlay.addEventListener('click', stopHold);
+    }
 
-    document.getElementById('holdOverlay').addEventListener('click', stopHold);
+    var finishBtn = document.getElementById('finishSessionBtn');
+    if (finishBtn) {
+      finishBtn.addEventListener('click', finishSession);
+    }
 
-    document.getElementById('finishWorkoutBtn').addEventListener('click', finishWorkout);
+    var tabTrainer = document.getElementById('tabTrainer');
+    var tabLog = document.getElementById('tabLog');
+    if (tabTrainer) tabTrainer.addEventListener('click', function() { switchScreen('trainer'); });
+    if (tabLog) tabLog.addEventListener('click', function() { switchScreen('log'); });
 
-    document.getElementById('resetSessionBtn').addEventListener('click', function() {
-      if (confirm('Reset all recorded holds for this session?')) {
-        stopRestTimer(false);
-        initSessionState();
+    var exportBtn = document.getElementById('exportBackupBtn');
+    var importBtn = document.getElementById('importBackupBtn');
+    var importInput = document.getElementById('importFileInput');
+    if (exportBtn) exportBtn.addEventListener('click', exportBackup);
+    if (importBtn && importInput) {
+      importBtn.addEventListener('click', function() { importInput.click(); });
+      importInput.addEventListener('change', handleImport);
+    }
+
+    document.addEventListener('click', function(e) {
+      var startBtn = e.target.closest('[data-start-idx]');
+      if (startBtn) {
+        startHold(parseInt(startBtn.getAttribute('data-start-idx'), 10));
+        return;
+      }
+
+      var noteBtn = e.target.closest('[data-note-toggle]');
+      if (noteBtn) {
+        var nIdx = parseInt(noteBtn.getAttribute('data-note-toggle'), 10);
+        sessionState[nIdx].noteOpen = !sessionState[nIdx].noteOpen;
         renderTrainer();
+        return;
+      }
+
+      if (e.target.id === 'skipRestBtn' || e.target.closest('#skipRestBtn')) {
+        stopRestTimer(true);
+        return;
+      }
+
+      var delBtn = e.target.closest('[data-del-session]');
+      if (delBtn) {
+        var delId = delBtn.getAttribute('data-del-session');
+        sessions = sessions.filter(function(s) { return s.id !== delId; });
+        safeWriteStorage('apnea_sessions', sessions);
+        renderLogScreen();
       }
     });
 
-    document.getElementById('exportBackupBtn').addEventListener('click', exportBackup);
-
-    var importBtn = document.getElementById('importBackupBtn');
-    var importInput = document.getElementById('importFileInput');
-    importBtn.addEventListener('click', function() { importInput.click(); });
-    importInput.addEventListener('change', handleImportFile);
-
-    document.addEventListener('click', function(e) {
-      var el = e.target.closest('[data-action]');
-      if (!el) return;
-      var action = el.getAttribute('data-action');
-      var idx = parseInt(el.getAttribute('data-idx'), 10);
-
-      if (action === 'start-hold') {
-        startHold(idx);
-      } else if (action === 'toggle-note') {
-        currentSession[idx].noteOpen = !currentSession[idx].noteOpen;
-        renderTrainer();
-      } else if (action === 'skip-rest') {
-        stopRestTimer(true);
-      } else if (action === 'delete-session') {
-        var id = el.getAttribute('data-id');
-        if (confirm('Delete this logged session?')) {
-          sessions = sessions.filter(function(s) { return s.id !== id; });
-          safeSave('apnea_sessions', sessions);
-          renderLogScreen();
-        }
+    document.addEventListener('change', function(e) {
+      var restSel = e.target.closest('[data-rest-idx]');
+      if (restSel) {
+        var rIdx = parseInt(restSel.getAttribute('data-rest-idx'), 10);
+        var val = parseInt(restSel.value, 10);
+        sessionState[rIdx].restSec = val;
+        customRests[sessionState[rIdx].key] = val;
+        safeWriteStorage('apnea_custom_rests', customRests);
       }
     });
 
     document.addEventListener('input', function(e) {
-      var el = e.target.closest('[data-action="edit-note"]');
-      if (!el) return;
-      var idx = parseInt(el.getAttribute('data-idx'), 10);
-      var r = currentSession[idx];
-      r.note = e.target.value;
-      customNotes[r.id] = r.note;
-      safeSave('apnea_custom_notes', customNotes);
+      var noteArea = e.target.closest('[data-note-idx]');
+      if (noteArea) {
+        var idx = parseInt(noteArea.getAttribute('data-note-idx'), 10);
+        var text = noteArea.value;
+        sessionState[idx].note = text;
+        customNotes[sessionState[idx].key] = text;
+        safeWriteStorage('apnea_custom_notes', customNotes);
+      }
     });
-
-    document.addEventListener('change', function(e) {
-      var el = e.target.closest('[data-action="change-rest"]');
-      if (!el) return;
-      var idx = parseInt(el.getAttribute('data-idx'), 10);
-      var sec = parseInt(el.value, 10) || 45;
-      var r = currentSession[idx];
-      r.restSec = sec;
-      customRests[r.id] = sec;
-      safeSave('apnea_custom_rests', customRests);
-    });
-  }
-
-  function init() {
-    initSessionState();
-    bindEvents();
-    renderTrainer();
   }
 
   if (document.readyState === 'loading') {
