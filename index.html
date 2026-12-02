@@ -3,24 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0b131e" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0d1117" />
   <title>Apnea Dry Trainer</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.png" />
   <style>
     :root {
-      --bg: #0b131e;
-      --surface: #111d2e;
-      --card: #162438;
-      --border: #253852;
+      --bg: #0d1117;
+      --surface: #161b22;
+      --card: #1c222b;
+      --border: #2d3542;
       --text: #f0f6fc;
-      --muted: #8b9bb4;
+      --muted: #8b949e;
       --accent: #38bdf8;
-      --green: #10b981;
-      --amber: #f59e0b;
-      --red: #ef4444;
+      --accent-dark: #0284c7;
+      --green: #2ea043;
+      --red: #da3633;
+      --amber: #d29922;
     }
 
     * {
@@ -41,54 +40,46 @@
       padding-bottom: 84px;
     }
 
-    .container {
-      max-width: 540px;
-      margin: 0 auto;
-      padding: 16px;
-    }
-
     .screen {
       display: none;
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 16px;
     }
 
     .screen.active {
       display: block;
     }
 
-    .header-row {
+    header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       margin-bottom: 14px;
+      gap: 10px;
     }
 
     h1 {
-      font-size: 1.45rem;
+      font-size: 1.35rem;
       margin: 0;
       letter-spacing: -0.02em;
     }
 
-    .safety-banner {
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      color: #bae6fd;
+    .sub-caption {
       font-size: 0.8rem;
-      padding: 10px 12px;
-      border-radius: 10px;
-      margin-bottom: 16px;
-      line-height: 1.4;
+      color: var(--muted);
+      margin-top: 2px;
     }
 
     button {
       background: var(--accent);
-      color: #06101c;
+      color: #081018;
       border: none;
       border-radius: 10px;
-      padding: 11px 16px;
-      font-size: 0.95rem;
+      padding: 10px 14px;
       font-weight: 700;
+      font-size: 0.92rem;
       cursor: pointer;
-      transition: opacity 0.15s, transform 0.1s;
     }
 
     button:active {
@@ -103,7 +94,7 @@
 
     button.green {
       background: var(--green);
-      color: #041f15;
+      color: #ffffff;
     }
 
     button.red {
@@ -112,35 +103,55 @@
     }
 
     button.sm {
-      padding: 7px 11px;
-      font-size: 0.82rem;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      border-radius: 8px;
     }
 
-    /* Sticky Rest Banner */
+    /* Safety Banner */
+    .safety-banner {
+      background: rgba(210, 153, 34, 0.12);
+      border: 1px solid rgba(210, 153, 34, 0.4);
+      color: #e3b341;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      margin-bottom: 14px;
+      line-height: 1.35;
+    }
+
+    /* Recovery Banner */
     .rest-banner {
       display: none;
       position: sticky;
-      top: 8px;
-      z-index: 50;
+      top: 10px;
+      z-index: 40;
       background: #0f2942;
       border: 1px solid var(--accent);
       border-radius: 12px;
       padding: 12px 14px;
       margin-bottom: 14px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
       align-items: center;
       justify-content: space-between;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
 
     .rest-banner.active {
       display: flex;
     }
 
+    .rest-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
     .rest-time {
-      font-size: 1.6rem;
+      font-size: 1.55rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      color: var(--accent);
     }
 
     /* Round Cards */
@@ -150,74 +161,53 @@
       border-radius: 14px;
       padding: 14px;
       margin-bottom: 12px;
-      transition: border-color 0.2s, background 0.2s;
+      transition: border-color 0.2s ease, opacity 0.2s ease;
     }
 
     .round-card.holding {
       border-color: var(--red);
-      background: #231622;
+      box-shadow: 0 0 0 1px rgba(218, 54, 51, 0.4);
     }
 
     .round-card.completed {
-      border-color: rgba(16, 185, 129, 0.45);
+      border-color: rgba(46, 160, 67, 0.55);
     }
 
     .round-top {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 12px;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 10px;
     }
 
-    .round-title {
+    .round-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .round-name {
       font-weight: 700;
-      font-size: 1.02rem;
+      font-size: 1rem;
       display: flex;
       align-items: center;
       gap: 6px;
     }
 
-    .pr-trophy {
-      font-size: 1.15rem;
-    }
-
     .round-meta {
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       color: var(--muted);
-      margin-top: 4px;
     }
 
-    .pb-badge {
-      color: var(--accent);
-      font-weight: 600;
-    }
-
-    .round-timer {
-      font-size: 1.55rem;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-      min-width: 74px;
-      text-align: right;
-    }
-
-    .round-card.holding .round-timer {
-      color: #fca5a5;
-    }
-
-    .round-card.completed .round-timer {
-      color: var(--green);
-    }
-
-    .round-actions {
+    .round-actions-top {
       display: flex;
-      gap: 8px;
       align-items: center;
+      gap: 6px;
     }
 
     .note-box {
-      margin-top: 10px;
+      margin-bottom: 10px;
     }
 
     .note-textarea {
@@ -230,8 +220,8 @@
       border-radius: 8px;
       font-size: 0.85rem;
       font-family: inherit;
-      line-height: 1.4;
       resize: vertical;
+      line-height: 1.35;
     }
 
     .note-textarea:focus {
@@ -239,11 +229,91 @@
       border-color: var(--accent);
     }
 
-    /* Summary Stats on Log Screen */
+    .round-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .hold-display {
+      font-size: 1.65rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+    }
+
+    .hold-display.muted {
+      color: var(--muted);
+    }
+
+    .hold-btn {
+      min-width: 132px;
+      padding: 11px 16px;
+      font-size: 0.95rem;
+    }
+
+    .pr-trophy {
+      font-size: 1.05rem;
+    }
+
+    /* Fullscreen Focus Hold Overlay */
+    .hold-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(9, 13, 19, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .hold-overlay.active {
+      display: flex;
+    }
+
+    .overlay-round-label {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 14px;
+    }
+
+    .overlay-timer {
+      font-size: clamp(4.2rem, 19vw, 7.5rem);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      margin-bottom: 24px;
+      text-shadow: 0 4px 28px rgba(56, 189, 248, 0.25);
+    }
+
+    .overlay-hint {
+      font-size: 0.95rem;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    /* Summary & Log Screen */
     .stats-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
       margin-bottom: 16px;
     }
 
@@ -251,66 +321,92 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px 8px;
-      text-align: center;
+      padding: 12px;
     }
 
-    .stat-label {
-      font-size: 0.72rem;
+    .stat-title {
+      font-size: 0.75rem;
       color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
       margin-bottom: 4px;
     }
 
-    .stat-val {
-      font-size: 1.15rem;
+    .stat-value {
+      font-size: 1.25rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
     }
 
     .stat-delta {
       font-size: 0.75rem;
-      font-weight: 600;
-      margin-top: 4px;
-    }
-
-    .stat-delta.good {
+      margin-top: 3px;
       color: var(--green);
+      font-weight: 600;
     }
 
-    .stat-delta.warn {
-      color: var(--amber);
+    .pb-list {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 16px;
     }
 
-    .stat-delta.neutral {
-      color: var(--muted);
+    .pb-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
     }
 
-    /* Log History Cards */
+    .pb-row:last-child {
+      border-bottom: none;
+    }
+
     .log-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px 14px;
-      margin-bottom: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
     }
 
     .log-card-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-bottom: 8px;
       margin-bottom: 8px;
-      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 0.9rem;
     }
 
-    .log-hold-row {
+    .log-times-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+      font-size: 0.82rem;
+    }
+
+    .log-item {
       display: flex;
       justify-content: space-between;
-      font-size: 0.86rem;
-      padding: 4px 0;
       color: var(--muted);
+    }
+
+    .log-item span:last-child {
+      color: var(--text);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .backup-bar {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .backup-bar button {
+      flex: 1;
     }
 
     /* Bottom Navigation */
@@ -322,8 +418,8 @@
       background: var(--surface);
       border-top: 1px solid var(--border);
       display: flex;
-      height: 64px;
-      z-index: 90;
+      z-index: 50;
+      padding-bottom: env(safe-area-inset-bottom);
     }
 
     .nav-tab {
@@ -331,42 +427,50 @@
       background: transparent;
       color: var(--muted);
       border-radius: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.82rem;
-      gap: 3px;
+      padding: 14px 8px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      border-top: 2px solid transparent;
     }
 
     .nav-tab.active {
       color: var(--accent);
+      border-top-color: var(--accent);
     }
 
     /* Modal */
-    .modal-overlay {
+    .modal-backdrop {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.75);
-      z-index: 120;
+      background: rgba(0, 0, 0, 0.72);
+      z-index: 100;
       align-items: center;
       justify-content: center;
       padding: 16px;
     }
 
-    .modal-overlay.active {
+    .modal-backdrop.active {
       display: flex;
     }
 
     .modal-box {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
+      border-radius: 14px;
+      padding: 18px;
+      max-width: 380px;
       width: 100%;
-      max-width: 360px;
-      text-align: center;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .modal-actions button {
+      flex: 1;
     }
   </style>
 </head>
@@ -374,97 +478,100 @@
 
   <!-- TRAINING SCREEN -->
   <div id="screen-train" class="screen active">
-    <div class="container">
-      <div class="header-row">
+    <header>
+      <div>
         <h1>Apnea Dry Trainer</h1>
-        <button type="button" class="sec sm" id="resetSessionBtn">Reset</button>
+        <div class="sub-caption">6-Round CO₂ &amp; Max Hold Protocol</div>
       </div>
-
-      <div class="safety-banner">
-        <strong>Dry Training Only:</strong> Always sit or lie down comfortably. Never practice breath-holds in water alone.
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="resetSessionBtn" class="sec sm">Reset</button>
+        <button type="button" id="finishSessionBtn" class="green sm">Finish Workout</button>
       </div>
+    </header>
 
-      <div id="restBanner" class="rest-banner">
-        <div>
-          <div style="font-size:0.75rem; color:#bae6fd; font-weight:600;" id="restNextLabel">Recovery Interval</div>
-          <div class="rest-time" id="restCountdownDisplay">00:45</div>
-        </div>
-        <button type="button" class="sec sm" id="skipRestBtn">Skip Rest</button>
-      </div>
-
-      <div id="roundsContainer"></div>
-
-      <button type="button" class="green" id="finishSessionBtn" style="width:100%; padding:14px; font-size:1rem; margin-top:6px;">
-        Finish Workout
-      </button>
+    <div class="safety-banner">
+      <strong>Dry Training Only:</strong> Always sit or lie down comfortably. Never practice breath-hold tables in or near water without direct supervision.
     </div>
+
+    <div id="recoveryBanner" class="rest-banner">
+      <div>
+        <div class="rest-label" id="recoveryLabel">Recovery Interval</div>
+        <div class="rest-time" id="recoveryCountdown">00:45</div>
+      </div>
+      <button type="button" id="skipRecoveryBtn" class="sec sm">Skip Rest</button>
+    </div>
+
+    <div id="roundsContainer"></div>
   </div>
 
   <!-- LOG SCREEN -->
   <div id="screen-log" class="screen">
-    <div class="container">
-      <div class="header-row">
+    <header>
+      <div>
         <h1>Progression Log</h1>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="sec sm" id="exportBackupBtn">Export</button>
-          <button type="button" class="sec sm" id="importBackupBtn">Import</button>
-          <input type="file" id="importFileInput" accept=".json" style="display:none;" />
-        </div>
+        <div class="sub-caption">Personal Bests &amp; Session History</div>
       </div>
+    </header>
 
-      <div class="stats-grid">
-        <div class="stat-box">
-          <div class="stat-label">Baseline PB</div>
-          <div class="stat-val" id="statBaseVal">--:--</div>
-          <div class="stat-delta neutral" id="statBaseDelta">No data</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Best CO2</div>
-          <div class="stat-val" id="statCo2Val">--:--</div>
-          <div class="stat-delta neutral" id="statCo2Delta">No data</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Final Max PB</div>
-          <div class="stat-val" id="statFinalVal">--:--</div>
-          <div class="stat-delta neutral" id="statFinalDelta">No data</div>
-        </div>
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-title">Baseline Max PB</div>
+        <div class="stat-value" id="statBaselinePb">--:--</div>
+        <div class="stat-delta" id="statBaselineDelta">No sessions yet</div>
       </div>
+      <div class="stat-box">
+        <div class="stat-title">Final Max PB</div>
+        <div class="stat-value" id="statFinalPb">--:--</div>
+        <div class="stat-delta" id="statFinalDelta">No sessions yet</div>
+      </div>
+    </div>
 
-      <h2 style="font-size:1.05rem; margin: 0 0 10px 0;">Session History</h2>
-      <div id="sessionHistoryContainer"></div>
+    <div class="pb-list">
+      <div style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">All-Time Round Records</div>
+      <div id="allPbsContainer"></div>
+    </div>
+
+    <div style="font-weight:700; font-size:0.95rem; margin-bottom:10px;">Completed Sessions</div>
+    <div id="sessionHistoryContainer"></div>
+
+    <div class="backup-bar">
+      <button type="button" id="exportBackupBtn" class="sec">Export Backup</button>
+      <button type="button" id="importBackupBtn" class="sec">Import Backup</button>
+      <input type="file" id="importFileInput" accept=".json" style="display:none;" />
     </div>
   </div>
 
-  <!-- FINISH MODAL -->
-  <div id="finishModal" class="modal-overlay">
+  <!-- FULLSCREEN FOCUS HOLD OVERLAY -->
+  <div id="holdFocusOverlay" class="hold-overlay">
+    <div class="overlay-round-label" id="overlayRoundName">Baseline Max Breath Hold</div>
+    <div class="overlay-timer" id="overlayTimerDisplay">00:00</div>
+    <div class="overlay-hint">Tap anywhere on screen to stop</div>
+  </div>
+
+  <!-- FINISH CONFIRMATION MODAL -->
+  <div id="finishModal" class="modal-backdrop">
     <div class="modal-box">
-      <h3 style="margin-top:0;">Finish Session?</h3>
-      <p style="color:var(--muted); font-size:0.9rem; margin-bottom:18px;">
-        Save today's breath-hold times and update your Personal Bests?
+      <h3 style="margin:0 0 8px 0;">Finish &amp; Save Session?</h3>
+      <p style="margin:0; color:var(--muted); font-size:0.88rem; line-height:1.4;">
+        Your recorded breath-hold times and any new Personal Records will be saved to your Progression Log.
       </p>
-      <div style="display:flex; gap:10px;">
-        <button type="button" class="sec" id="modalCancelBtn" style="flex:1;">Keep Going</button>
-        <button type="button" class="green" id="modalConfirmBtn" style="flex:1;">Save Log</button>
+      <div class="modal-actions">
+        <button type="button" id="cancelFinishBtn" class="sec">Keep Training</button>
+        <button type="button" id="confirmFinishBtn" class="green">Save Session</button>
       </div>
     </div>
   </div>
 
   <!-- BOTTOM NAVIGATION -->
   <nav class="bottom-nav">
-    <button type="button" class="nav-tab active" id="navTabTrain">
-      <span style="font-size:1.2rem;">🫁</span>
-      <span>Train</span>
-    </button>
-    <button type="button" class="nav-tab" id="navTabLog">
-      <span style="font-size:1.2rem;">📊</span>
-      <span>Log</span>
-    </button>
+    <button type="button" id="navTabTrain" class="nav-tab active">Training</button>
+    <button type="button" id="navTabLog" class="nav-tab">Log</button>
   </nav>
 
   <script src="./app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js');
+      navigator.serviceWorker.register('./sw.js').catch(function() {});
     }
   </script>
 </body>
