@@ -1,4 +1,4 @@
-const CACHE_NAME = 'apnea-dry-trainer-v7';
+const CACHE_NAME = 'apnea-dry-trainer-v8';
 const ASSETS = ['./', './index.html', './app.js', './manifest.json', './icon.png'];
 
 self.addEventListener('install', function(e) {
