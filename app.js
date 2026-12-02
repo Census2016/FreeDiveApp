@@ -2,6 +2,7 @@
   var DEFAULT_ROUNDS = [
     {
       key: 'baseline_max',
+      shortLabel: 'Baseline',
       badge: 'Max Hold',
       type: 'max',
       name: 'Baseline Max Breath Hold',
@@ -10,6 +11,7 @@
     },
     {
       key: 'co2_1',
+      shortLabel: 'CO2 1',
       badge: 'CO₂ Round 1',
       type: 'co2',
       name: 'CO2 Hold #1',
@@ -18,6 +20,7 @@
     },
     {
       key: 'co2_2',
+      shortLabel: 'CO2 2',
       badge: 'CO₂ Round 2',
       type: 'co2',
       name: 'CO2 Hold #2',
@@ -26,6 +29,7 @@
     },
     {
       key: 'co2_3',
+      shortLabel: 'CO2 3',
       badge: 'CO₂ Round 3',
       type: 'co2',
       name: 'CO2 Hold #3',
@@ -34,6 +38,7 @@
     },
     {
       key: 'co2_4',
+      shortLabel: 'CO2 4',
       badge: 'CO₂ Round 4',
       type: 'co2',
       name: 'CO2 Hold #4',
@@ -42,6 +47,7 @@
     },
     {
       key: 'final_max',
+      shortLabel: 'Final Max',
       badge: 'Max Hold',
       type: 'max',
       name: 'Final Max Breath Hold',
@@ -84,6 +90,7 @@
   var sessionState = DEFAULT_ROUNDS.map(function(r) {
     return {
       key: r.key,
+      shortLabel: r.shortLabel,
       badge: r.badge,
       type: r.type,
       name: r.name,
@@ -94,6 +101,8 @@
       note: typeof customNotes[r.key] === 'string' ? customNotes[r.key] : r.defaultNote
     };
   });
+
+  var selectedIdx = 0;
 
   // Active Hold Timer State
   var activeHoldIdx = null;
@@ -122,6 +131,14 @@
     var m = String(Math.floor(sTotal / 60)).padStart(2, '0');
     var s = String(sTotal % 60).padStart(2, '0');
     return m + ':' + s;
+  }
+
+  function formatRestShort(sec) {
+    if (!sec || sec <= 0) return 'No Rest';
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    if (m === 0) return s + 's Rest';
+    return m + ':' + String(s).padStart(2, '0') + ' Rest';
   }
 
   // ==================== AUDIO & WAKE LOCK ====================
@@ -205,6 +222,7 @@
 
   // ==================== HOLD & REST TIMERS ====================
   function startHold(idx) {
+    selectedIdx = idx;
     unlockAudio();
     stopRestTimer(false);
 
@@ -213,9 +231,11 @@
     holdStartTime = Date.now();
 
     var overlay = document.getElementById('holdOverlay');
+    var badgeEl = document.getElementById('overlayBadge');
     var nameEl = document.getElementById('overlayRoundName');
     var timerEl = document.getElementById('overlayTimer');
 
+    if (badgeEl) badgeEl.textContent = sessionState[idx].badge;
     if (nameEl) nameEl.textContent = sessionState[idx].name;
     if (timerEl) timerEl.textContent = '00:00';
     if (overlay) overlay.classList.add('active');
@@ -255,6 +275,11 @@
     var overlay = document.getElementById('holdOverlay');
     if (overlay) overlay.classList.remove('active');
 
+    // Auto-advance focus to next round if available
+    if (idx < sessionState.length - 1) {
+      selectedIdx = idx + 1;
+    }
+
     if (idx < sessionState.length - 1 && item.restSec > 0) {
       startRestTimer(idx, item.restSec);
     } else {
@@ -267,7 +292,6 @@
     restAfterIdx = afterIdx;
     restSecondsLeft = seconds;
     renderTrainer();
-    scrollToInlineRest();
 
     restInterval = setInterval(function() {
       restSecondsLeft--;
@@ -292,83 +316,135 @@
     if (shouldRender !== false) renderTrainer();
   }
 
-  function scrollToInlineRest() {
-    setTimeout(function() {
-      var el = document.getElementById('inlineRestCard');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 60);
-  }
-
   // ==================== RENDER TRAINER ====================
   function renderTrainer() {
-    var container = document.getElementById('roundsContainer');
+    renderStepper();
+    renderFeaturedCard();
+    renderInlineRest();
+    renderCarousel();
+  }
+
+  function renderStepper() {
+    var track = document.getElementById('stepperTrack');
+    if (!track) return;
+
+    track.innerHTML = sessionState.map(function(item, idx) {
+      var isDone = item.seconds !== null;
+      var isActive = idx === selectedIdx;
+      var cls = 'step-node' + (isActive ? ' active' : '') + (isDone ? ' done' : '');
+      var dotContent = isDone ? '✓' : '';
+      return '<button type="button" class="' + cls + '" data-select-idx="' + idx + '">' +
+        '<span class="step-dot">' + dotContent + '</span>' +
+        '<span class="step-label">' + escapeHtml(item.shortLabel) + '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function renderFeaturedCard() {
+    var container = document.getElementById('featuredRoundContainer');
     if (!container) return;
 
-    var html = '';
-    sessionState.forEach(function(item, idx) {
+    var item = sessionState[selectedIdx];
+    var isDone = item.seconds !== null;
+    var pbVal = personalBests[item.key] ? formatMMSS(personalBests[item.key]) : '--:--';
+    var trophy = item.isPR ? ' 🏆' : '';
+    var timeDisplay = isDone ? formatMMSS(item.seconds) : '00:00';
+    var btnLabel = isDone ? 'Redo Hold' : 'Start Hold';
+    var hasNote = item.note && item.note.trim().length > 0;
+
+    var restHtml = '';
+    if (selectedIdx < sessionState.length - 1) {
+      var opts = REST_OPTIONS.map(function(o) {
+        var sel = o.sec === item.restSec ? ' selected' : '';
+        return '<option value="' + o.sec + '"' + sel + '>' + o.label + '</option>';
+      }).join('');
+      restHtml =
+        '<label class="rest-pill-wrap">' +
+          '<span>Rest:</span>' +
+          '<select class="rest-select" data-rest-idx="' + selectedIdx + '">' + opts + '</select>' +
+        '</label>';
+    }
+
+    container.innerHTML =
+      '<div class="featured-card">' +
+        '<div class="featured-top">' +
+          '<div>' +
+            '<div class="featured-kicker">' + escapeHtml(item.badge) + '</div>' +
+            '<div class="featured-title">' + escapeHtml(item.name) + trophy + '</div>' +
+          '</div>' +
+          '<div class="pb-pill">PB: ' + pbVal + '</div>' +
+        '</div>' +
+        '<div class="featured-dial-row">' +
+          '<div class="dial-ring' + (isDone ? ' completed' : '') + '">' +
+            '<span class="dial-status">' + (isDone ? 'Logged' : 'Ready') + '</span>' +
+          '</div>' +
+          '<div class="featured-time">' + timeDisplay + '</div>' +
+        '</div>' +
+        '<div class="featured-meta-row">' +
+          '<button type="button" class="btn-note-toggle' + (hasNote ? ' has-note' : '') + '" data-note-toggle="' + selectedIdx + '">' +
+            '<span>Notes</span>' +
+            '<span>' + (item.noteOpen ? '▲' : '▼') + '</span>' +
+          '</button>' +
+          restHtml +
+        '</div>' +
+        '<div class="note-drawer' + (item.noteOpen ? ' open' : '') + '">' +
+          '<textarea class="note-textarea" rows="2" data-note-idx="' + selectedIdx + '">' + escapeHtml(item.note) + '</textarea>' +
+        '</div>' +
+        '<button type="button" class="btn-start-hero" data-start-idx="' + selectedIdx + '">' +
+          '<span>&#9654;</span> ' + btnLabel +
+        '</button>' +
+      '</div>';
+  }
+
+  function renderInlineRest() {
+    var container = document.getElementById('inlineRestContainer');
+    if (!container) return;
+
+    if (restAfterIdx === null) {
+      container.innerHTML = '';
+      return;
+    }
+
+    var nextName = sessionState[restAfterIdx + 1] ? sessionState[restAfterIdx + 1].name : 'Next Round';
+    container.innerHTML =
+      '<div id="inlineRestCard" class="inline-rest-card">' +
+        '<div>' +
+          '<div class="inline-rest-label">Recovery Interval</div>' +
+          '<div class="inline-rest-sub">Up next: ' + escapeHtml(nextName) + '</div>' +
+        '</div>' +
+        '<div style="display:flex; align-items:center; gap:10px;">' +
+          '<div id="inlineRestCountdown" class="inline-rest-timer">' + formatMMSS(restSecondsLeft) + '</div>' +
+          '<button type="button" id="skipRestBtn" class="btn-skip-rest">Skip</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderCarousel() {
+    var carousel = document.getElementById('roundsCarousel');
+    if (!carousel) return;
+
+    carousel.innerHTML = sessionState.map(function(item, idx) {
       var isDone = item.seconds !== null;
-      var cardClass = 'round-card' + (isDone ? ' completed' : '');
-      var badgeClass = 'round-badge ' + item.type;
-      var trophy = item.isPR ? '<span>🏆</span>' : '';
-      var pbVal = personalBests[item.key] ? formatMMSS(personalBests[item.key]) : '--:--';
-      var readoutClass = 'time-readout' + (isDone ? ' recorded' : '');
-      var btnLabel = isDone ? 'Redo Hold' : 'Start Hold';
-      var hasCustomNote = item.note && item.note.trim().length > 0;
+      var isSelected = idx === selectedIdx;
+      var cls = 'mini-card' + (isSelected ? ' selected' : '') + (isDone ? ' completed' : '');
+      var timeStr = isDone ? formatMMSS(item.seconds) + (item.isPR ? ' 🏆' : '') : '--:--';
+      var restStr = idx < sessionState.length - 1 ? formatRestShort(item.restSec) : 'Final';
 
-      var restSelectorHtml = '';
-      if (idx < sessionState.length - 1) {
-        var opts = REST_OPTIONS.map(function(o) {
-          var sel = o.sec === item.restSec ? ' selected' : '';
-          return '<option value="' + o.sec + '"' + sel + '>' + o.label + '</option>';
-        }).join('');
-        restSelectorHtml =
-          '<div class="rest-row">' +
-            '<span>Recovery interval after round</span>' +
-            '<select class="rest-select" data-rest-idx="' + idx + '">' + opts + '</select>' +
-          '</div>';
-      }
-
-      html +=
-        '<div class="' + cardClass + '">' +
-          '<div class="round-header">' +
-            '<div>' +
-              '<div class="' + badgeClass + '">' + escapeHtml(item.badge) + '</div>' +
-              '<div class="round-title">' + escapeHtml(item.name) + trophy + '</div>' +
-            '</div>' +
-            '<div class="pb-pill">PB: ' + pbVal + '</div>' +
+      return '<div class="' + cls + '" data-select-idx="' + idx + '">' +
+        '<div>' +
+          '<div class="mini-card-top">' +
+            '<span>Round ' + (idx + 1) + '</span>' +
+            '<span>' + (isDone ? '✓' : '') + '</span>' +
           '</div>' +
-          '<div class="round-controls">' +
-            '<div class="' + readoutClass + '">' + formatMMSS(item.seconds) + '</div>' +
-            '<div class="btn-group">' +
-              '<button type="button" class="btn-secondary btn-sm' + (hasCustomNote ? ' has-note' : '') + '" data-note-toggle="' + idx + '">Notes</button>' +
-              '<button type="button" class="btn-primary" data-start-idx="' + idx + '">' + btnLabel + '</button>' +
-            '</div>' +
-          '</div>' +
-          '<div class="note-drawer' + (item.noteOpen ? ' open' : '') + '">' +
-            '<textarea class="note-textarea" rows="2" data-note-idx="' + idx + '">' + escapeHtml(item.note) + '</textarea>' +
-          '</div>' +
-          restSelectorHtml +
-        '</div>';
-
-      if (restAfterIdx === idx) {
-        var nextName = sessionState[idx + 1] ? sessionState[idx + 1].name : 'Next Round';
-        html +=
-          '<div id="inlineRestCard" class="inline-rest-card">' +
-            '<div>' +
-              '<div class="inline-rest-label">Recovery Interval</div>' +
-              '<div class="inline-rest-sub">Up next: ' + escapeHtml(nextName) + '</div>' +
-            '</div>' +
-            '<div style="display:flex; align-items:center; gap:10px;">' +
-              '<div id="inlineRestCountdown" class="inline-rest-timer">' + formatMMSS(restSecondsLeft) + '</div>' +
-              '<button type="button" id="skipRestBtn" class="btn-skip-rest">Skip</button>' +
-            '</div>' +
-          '</div>';
-      }
-    });
-
-    container.innerHTML = html;
+          '<div class="mini-card-title">' + escapeHtml(item.shortLabel) + '</div>' +
+          '<div class="mini-card-time">' + timeStr + '</div>' +
+        '</div>' +
+        '<div class="mini-card-footer">' +
+          '<span class="mini-rest">' + restStr + '</span>' +
+          '<button type="button" class="mini-play-btn" data-start-idx="' + idx + '" aria-label="Start ' + escapeHtml(item.name) + '">&#9654;</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
   }
 
   // ==================== FINISH SESSION & LOG SCREEN ====================
@@ -404,6 +480,7 @@
       r.seconds = null;
       r.isPR = false;
     });
+    selectedIdx = 0;
 
     renderTrainer();
     switchScreen('log');
@@ -441,7 +518,7 @@
       return '<div class="history-card">' +
         '<div class="history-header">' +
           '<span class="history-date">' + escapeHtml(sess.date) + '</span>' +
-          '<button type="button" class="btn-secondary btn-sm" data-del-session="' + escapeHtml(sess.id) + '">✕</button>' +
+          '<button type="button" class="btn-ghost" data-del-session="' + escapeHtml(sess.id) + '">✕</button>' +
         '</div>' +
         rows +
       '</div>';
@@ -553,6 +630,14 @@
   function init() {
     renderTrainer();
 
+    var safetyBtn = document.getElementById('safetyInfoBtn');
+    var safetyBanner = document.getElementById('safetyBanner');
+    if (safetyBtn && safetyBanner) {
+      safetyBtn.addEventListener('click', function() {
+        safetyBanner.hidden = !safetyBanner.hidden;
+      });
+    }
+
     var overlay = document.getElementById('holdOverlay');
     if (overlay) {
       overlay.addEventListener('click', stopHold);
@@ -580,7 +665,15 @@
     document.addEventListener('click', function(e) {
       var startBtn = e.target.closest('[data-start-idx]');
       if (startBtn) {
+        e.stopPropagation();
         startHold(parseInt(startBtn.getAttribute('data-start-idx'), 10));
+        return;
+      }
+
+      var selectTarget = e.target.closest('[data-select-idx]');
+      if (selectTarget) {
+        selectedIdx = parseInt(selectTarget.getAttribute('data-select-idx'), 10);
+        renderTrainer();
         return;
       }
 
@@ -614,6 +707,7 @@
         sessionState[rIdx].restSec = val;
         customRests[sessionState[rIdx].key] = val;
         safeWriteStorage('apnea_custom_rests', customRests);
+        renderCarousel();
       }
     });
 
