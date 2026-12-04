@@ -87,6 +87,7 @@
   var customNotes = safeReadStorage('apnea_custom_notes', {});
   var customRests = safeReadStorage('apnea_custom_rests', {});
   var voiceEnabled = safeReadStorage('apnea_voice_enabled', false);
+  var selectedVoiceURI = safeReadStorage('apnea_selected_voice', '');
 
   var sessionState = DEFAULT_ROUNDS.map(function(r) {
     return {
@@ -119,9 +120,8 @@
   var restInterval = null;
   var audioCtx = null;
 
-  // Speech State
-  var preferredVoice = null;
-  var activeUtterance = null;
+  // Cached Speech Voices
+  var availableVoices = [];
 
   function escapeHtml(str) {
     return String(str || '')
@@ -147,16 +147,18 @@
     return m + ':' + String(s).padStart(2, '0') + ' Rest';
   }
 
-  // ==================== TEXT-TO-SPEECH (ANDROID-SAFE) ====================
+  // ==================== TEXT-TO-SPEECH (VOICE CUES & PICKER) ====================
   function loadVoices() {
     if (!('speechSynthesis' in window)) return;
     try {
-      var voices = window.speechSynthesis.getVoices();
-      if (!voices || voices.length === 0) return;
-      preferredVoice =
-        voices.find(function(v) { return v.lang === 'en-US' && v.default; }) ||
-        voices.find(function(v) { return v.lang && v.lang.indexOf('en') === 0; }) ||
-        voices[0];
+      var list = window.speechSynthesis.getVoices() || [];
+      if (list.length > 0) {
+        availableVoices = list;
+        var modal = document.getElementById('voiceModal');
+        if (modal && !modal.hidden) {
+          renderVoiceModalList();
+        }
+      }
     } catch (e) {}
   }
 
@@ -165,6 +167,48 @@
     if (typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
       window.speechSynthesis.onvoiceschanged = loadVoices;
     }
+  }
+
+  function getChosenVoice() {
+    if (!availableVoices.length) loadVoices();
+    if (!availableVoices.length) return null;
+
+    if (selectedVoiceURI) {
+      for (var i = 0; i < availableVoices.length; i++) {
+        if (availableVoices[i].voiceURI === selectedVoiceURI) {
+          return availableVoices[i];
+        }
+      }
+    }
+
+    var enUS = null;
+    var enAny = null;
+    for (var j = 0; j < availableVoices.length; j++) {
+      var v = availableVoices[j];
+      var lang = (v.lang || '').toLowerCase();
+      if (lang.indexOf('en-us') === 0 || lang.indexOf('en_us') === 0) {
+        if (!enUS || v.default) enUS = v;
+      } else if (lang.indexOf('en') === 0) {
+        if (!enAny || v.default) enAny = v;
+      }
+    }
+    return enUS || enAny || availableVoices[0];
+  }
+
+  function primeSpeech() {
+    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    try {
+      var silent = new SpeechSynthesisUtterance(' ');
+      silent.lang = 'en-US';
+      silent.volume = 0;
+      silent.rate = 1;
+      var voice = getChosenVoice();
+      if (voice) {
+        silent.voice = voice;
+        if (voice.lang) silent.lang = voice.lang;
+      }
+      window.speechSynthesis.speak(silent);
+    } catch (e) {}
   }
 
   function formatSpokenTime(totalSec) {
@@ -180,27 +224,9 @@
     return parts.join(' ');
   }
 
-  function unlockSpeech() {
-    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+  function speakText(text, forceSpeak, overrideVoiceURI) {
+    if ((!voiceEnabled && !forceSpeak) || !('speechSynthesis' in window)) return;
     try {
-      loadVoices();
-      if (window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
-      }
-      var primer = new SpeechSynthesisUtterance(' ');
-      primer.lang = 'en-US';
-      primer.volume = 0;
-      primer.rate = 1.0;
-      if (preferredVoice) primer.voice = preferredVoice;
-      activeUtterance = primer;
-      window.speechSynthesis.speak(primer);
-    } catch (e) {}
-  }
-
-  function speakText(text) {
-    if (!voiceEnabled || !('speechSynthesis' in window)) return;
-    try {
-      loadVoices();
       if (window.speechSynthesis.paused) {
         window.speechSynthesis.resume();
       }
@@ -209,13 +235,23 @@
       utterance.rate = 0.95;
       utterance.pitch = 1.0;
       utterance.volume = 1.0;
-      if (preferredVoice) {
-        utterance.voice = preferredVoice;
+
+      var voice = null;
+      if (overrideVoiceURI) {
+        for (var i = 0; i < availableVoices.length; i++) {
+          if (availableVoices[i].voiceURI === overrideVoiceURI) {
+            voice = availableVoices[i];
+            break;
+          }
+        }
       }
-      activeUtterance = utterance;
-      utterance.onend = function() {
-        activeUtterance = null;
-      };
+      if (!voice) {
+        voice = getChosenVoice();
+      }
+      if (voice) {
+        utterance.voice = voice;
+        if (voice.lang) utterance.lang = voice.lang;
+      }
       window.speechSynthesis.speak(utterance);
     } catch (e) {}
   }
@@ -224,7 +260,6 @@
     if ('speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
-        activeUtterance = null;
       } catch (e) {}
     }
   }
@@ -247,12 +282,73 @@
     safeWriteStorage('apnea_voice_enabled', voiceEnabled);
     updateVoiceToggleUI();
 
-    stopSpeech();
     if (voiceEnabled) {
-      setTimeout(function() {
-        speakText('Voice cues on');
-      }, 60);
+      loadVoices();
+      speakText('Voice cues on');
+    } else {
+      stopSpeech();
     }
+  }
+
+  function openVoiceModal() {
+    if (!('speechSynthesis' in window)) {
+      alert('Text-to-speech is not supported on this browser.');
+      return;
+    }
+    loadVoices();
+    var modal = document.getElementById('voiceModal');
+    if (modal) {
+      modal.hidden = false;
+      renderVoiceModalList();
+    }
+  }
+
+  function closeVoiceModal() {
+    var modal = document.getElementById('voiceModal');
+    if (modal) {
+      modal.hidden = true;
+    }
+  }
+
+  function renderVoiceModalList() {
+    var listEl = document.getElementById('voiceListContainer');
+    if (!listEl) return;
+
+    if (!availableVoices.length) {
+      listEl.innerHTML = '<div class="voice-empty">Loading system voices... If none appear, make sure Text-to-Speech is enabled in your device settings.</div>';
+      return;
+    }
+
+    // Sort English voices to the top, then alphabetically
+    var sorted = availableVoices.slice().sort(function(a, b) {
+      var aEn = (a.lang || '').toLowerCase().indexOf('en') === 0 ? 0 : 1;
+      var bEn = (b.lang || '').toLowerCase().indexOf('en') === 0 ? 0 : 1;
+      if (aEn !== bEn) return aEn - bEn;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+
+    var autoSelected = selectedVoiceURI === '';
+    var html =
+      '<div class="voice-item' + (autoSelected ? ' selected' : '') + '" data-voice-uri="">' +
+        '<div class="voice-item-info">' +
+          '<div class="voice-item-name">System Default (Auto English)</div>' +
+          '<div class="voice-item-lang">Recommended</div>' +
+        '</div>' +
+        '<button type="button" class="btn-test-voice" data-test-voice-uri="">Test</button>' +
+      '</div>';
+
+    html += sorted.map(function(v) {
+      var isSel = v.voiceURI === selectedVoiceURI;
+      return '<div class="voice-item' + (isSel ? ' selected' : '') + '" data-voice-uri="' + escapeHtml(v.voiceURI) + '">' +
+        '<div class="voice-item-info">' +
+          '<div class="voice-item-name">' + escapeHtml(v.name) + '</div>' +
+          '<div class="voice-item-lang">' + escapeHtml(v.lang || '') + '</div>' +
+        '</div>' +
+        '<button type="button" class="btn-test-voice" data-test-voice-uri="' + escapeHtml(v.voiceURI) + '">Test</button>' +
+      '</div>';
+    }).join('');
+
+    listEl.innerHTML = html;
   }
 
   // ==================== AUDIO & WAKE LOCK ====================
@@ -338,7 +434,7 @@
   function startHold(idx) {
     selectedIdx = idx;
     unlockAudio();
-    unlockSpeech();
+    primeSpeech();
     stopRestTimer(false);
 
     activeHoldIdx = idx;
@@ -755,12 +851,30 @@
   }
 
   function init() {
+    loadVoices();
     updateVoiceToggleUI();
     renderTrainer();
 
     var voiceBtn = document.getElementById('voiceToggleBtn');
     if (voiceBtn) {
       voiceBtn.addEventListener('click', toggleVoiceCues);
+    }
+
+    var voiceSettingsBtn = document.getElementById('voiceSettingsBtn');
+    var closeVoiceModalBtn = document.getElementById('closeVoiceModalBtn');
+    var voiceModal = document.getElementById('voiceModal');
+    if (voiceSettingsBtn) {
+      voiceSettingsBtn.addEventListener('click', openVoiceModal);
+    }
+    if (closeVoiceModalBtn) {
+      closeVoiceModalBtn.addEventListener('click', closeVoiceModal);
+    }
+    if (voiceModal) {
+      voiceModal.addEventListener('click', function(e) {
+        if (e.target === voiceModal) {
+          closeVoiceModal();
+        }
+      });
     }
 
     var safetyBtn = document.getElementById('safetyInfoBtn');
@@ -796,6 +910,23 @@
     }
 
     document.addEventListener('click', function(e) {
+      var testVoiceBtn = e.target.closest('[data-test-voice-uri]');
+      if (testVoiceBtn) {
+        e.stopPropagation();
+        var testUri = testVoiceBtn.getAttribute('data-test-voice-uri');
+        speakText('30 seconds', true, testUri);
+        return;
+      }
+
+      var voiceItem = e.target.closest('[data-voice-uri]');
+      if (voiceItem) {
+        selectedVoiceURI = voiceItem.getAttribute('data-voice-uri');
+        safeWriteStorage('apnea_selected_voice', selectedVoiceURI);
+        renderVoiceModalList();
+        speakText('30 seconds', true, selectedVoiceURI);
+        return;
+      }
+
       var startBtn = e.target.closest('[data-start-idx]');
       if (startBtn) {
         e.stopPropagation();
