@@ -1,15 +1,18 @@
 {
-  "name": "Apnea Dry Trainer",
-  "short_name": "Apnea Trainer",
+  "name": "Vyas Apnea Lab",
+  "short_name": "Vyas Apnea",
+  "description": "Dry freediving breath-hold trainer with CO2 intervals, voice cues, and progression tracking.",
   "start_url": "./index.html",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#040d16",
   "theme_color": "#06121e",
   "icons": [
     {
       "src": "./icon.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

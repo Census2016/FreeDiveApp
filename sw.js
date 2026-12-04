@@ -1,4 +1,4 @@
-const CACHE_NAME = 'apnea-dry-trainer-v22';
+const CACHE_NAME = 'vyas-apnea-lab-v23';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon.png'];
 
 self.addEventListener('install', function(e) {

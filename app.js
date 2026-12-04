@@ -158,6 +158,18 @@
     return dateOnly;
   }
 
+  // ==================== SPLASH SCREEN ====================
+  function dismissSplash() {
+    var splash = document.getElementById('launchSplash');
+    if (!splash) return;
+    setTimeout(function() {
+      splash.classList.add('fade-out');
+      setTimeout(function() {
+        splash.remove();
+      }, 500);
+    }, 1100);
+  }
+
   // ==================== TEXT-TO-SPEECH (VOICE CUES & PICKER) ====================
   function loadVoices() {
     if (!('speechSynthesis' in window)) return;
@@ -385,7 +397,6 @@
     if (badgeEl) badgeEl.textContent = roundDef.badge;
     titleEl.textContent = roundDef.name;
 
-    // Collect chronological entries from sessions (oldest to newest)
     var entries = [];
     for (var sIdx = sessions.length - 1; sIdx >= 0; sIdx--) {
       var sess = sessions[sIdx];
@@ -942,10 +953,7 @@
       return '<button type="button" class="pb-card" data-pb-key="' + escapeHtml(r.key) + '">' +
         '<div class="pb-card-top">' +
           '<span class="pb-card-label">' + escapeHtml(r.name) + '</span>' +
-          '<svg class="pb-card-chart-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
-            '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>' +
-            '<polyline points="16 7 22 7 22 13"></polyline>' +
-          '</svg>' +
+          '<span class="pb-card-chart-icon">Chart &rsaquo;</span>' +
         '</div>' +
         '<div class="pb-card-val">' + (best ? formatMMSS(best) : '--:--') + '</div>' +
       '</button>';
@@ -980,7 +988,7 @@
   // ==================== BACKUP EXPORT / IMPORT ====================
   function exportBackup() {
     var payload = {
-      app: 'ApneaDryTrainer',
+      app: 'VyasApneaLab',
       version: 3,
       exportedAt: new Date().toISOString(),
       logs: sessions,
@@ -992,7 +1000,7 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'apnea-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.download = 'vyas-apnea-lab-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1080,6 +1088,7 @@
   }
 
   function init() {
+    dismissSplash();
     loadVoices();
     updateVoiceToggleUI();
     renderTrainer();

@@ -4,12 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#06121e" />
-  <title>Apnea Dry Trainer</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Vyas Apnea Lab" />
+  <title>Vyas Apnea Lab</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="apple-touch-icon" href="./icon.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <!-- Animated Launch Splash Screen -->
+  <div id="launchSplash" class="launch-splash" aria-hidden="true">
+    <div class="splash-content">
+      <div class="splash-logo-wrap">
+        <div class="splash-pulse-ring"></div>
+        <img src="./icon.png" alt="Vyas Apnea Lab" class="splash-logo" />
+      </div>
+      <h2 class="splash-title">Vyas Apnea Lab</h2>
+      <p class="splash-subtitle">Dry Training Only &bull; Breathe &amp; Focus</p>
+    </div>
+  </div>
+
   <div class="ocean-bg"></div>
 
   <div class="app-shell">
@@ -17,7 +33,7 @@
     <header class="app-header">
       <div class="header-top">
         <div>
-          <h1>Apnea Dry Trainer</h1>
+          <h1>Vyas Apnea Lab</h1>
           <div class="safety-pill">Dry Training Only &bull; Sit or Lie Down</div>
         </div>
         <div class="header-actions">
