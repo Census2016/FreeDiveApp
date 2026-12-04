@@ -375,13 +375,15 @@
     if (!roundDef) return;
 
     var modal = document.getElementById('progressionModal');
+    var badgeEl = document.getElementById('progModalBadge');
     var titleEl = document.getElementById('progModalTitle');
     var statsEl = document.getElementById('progStatsRow');
     var chartWrap = document.getElementById('progChartWrap');
-    var attemptsEl = document.getElementById('progAttemptsList');
-    if (!modal || !titleEl || !statsEl || !chartWrap || !attemptsEl) return;
+    var recentEl = document.getElementById('progRecentSection');
+    if (!modal || !titleEl || !statsEl || !chartWrap || !recentEl) return;
 
-    titleEl.textContent = roundDef.name + ' — Progression';
+    if (badgeEl) badgeEl.textContent = roundDef.badge;
+    titleEl.textContent = roundDef.name;
 
     // Collect chronological entries from sessions (oldest to newest)
     var entries = [];
@@ -415,33 +417,37 @@
     statsEl.innerHTML =
       '<div class="prog-stat-box">' +
         '<div class="prog-stat-label">Personal Best</div>' +
-        '<div class="prog-stat-value accent">' + (bestSec > 0 ? formatMMSS(bestSec) : '--:--') + '</div>' +
+        '<div class="prog-stat-val">' + (bestSec > 0 ? formatMMSS(bestSec) : '--:--') + '</div>' +
       '</div>' +
       '<div class="prog-stat-box">' +
         '<div class="prog-stat-label">Average</div>' +
-        '<div class="prog-stat-value">' + (avgSec > 0 ? formatMMSS(avgSec) : '--:--') + '</div>' +
+        '<div class="prog-stat-val">' + (avgSec > 0 ? formatMMSS(avgSec) : '--:--') + '</div>' +
       '</div>' +
       '<div class="prog-stat-box">' +
         '<div class="prog-stat-label">Total Holds</div>' +
-        '<div class="prog-stat-value">' + entries.length + '</div>' +
+        '<div class="prog-stat-val">' + entries.length + '</div>' +
       '</div>';
 
     if (entries.length === 0) {
-      chartWrap.innerHTML = '<div class="prog-empty">No logged holds for this round yet.<br>Complete a workout and tap <strong>Finish &amp; Log Workout</strong> to track your progression.</div>';
-      attemptsEl.innerHTML = '';
+      chartWrap.innerHTML = '<div class="voice-empty">No logged holds for this round yet.<br>Complete a workout and tap <strong>Finish &amp; Log Workout</strong> to track your progression.</div>';
+      recentEl.innerHTML = '';
     } else {
       chartWrap.innerHTML = buildProgressionSvg(entries);
 
       var recent = entries.slice().reverse().slice(0, 6);
-      attemptsEl.innerHTML =
-        '<div class="prog-attempts-title">Recent Attempts</div>' +
-        recent.map(function(item) {
-          var badge = item.seconds === bestSec ? ' 🏆' : '';
-          return '<div class="prog-attempt-row">' +
-            '<span class="prog-attempt-date">' + escapeHtml(item.dateFull) + '</span>' +
-            '<span class="prog-attempt-time">' + formatMMSS(item.seconds) + badge + '</span>' +
-          '</div>';
-        }).join('');
+      recentEl.innerHTML =
+        '<div class="prog-attempts-wrap">' +
+          '<div class="prog-attempts-title">Recent Attempts</div>' +
+          '<div class="prog-attempts-list">' +
+            recent.map(function(item) {
+              var badge = item.seconds === bestSec ? ' 🏆' : '';
+              return '<div class="prog-attempt-row">' +
+                '<span class="prog-attempt-date">' + escapeHtml(item.dateFull) + '</span>' +
+                '<span class="prog-attempt-time">' + formatMMSS(item.seconds) + badge + '</span>' +
+              '</div>';
+            }).join('') +
+          '</div>' +
+        '</div>';
     }
 
     modal.hidden = false;
@@ -457,7 +463,6 @@
   }
 
   function buildProgressionSvg(entries) {
-    // Limit chart to the last 12 sessions for readability
     var data = entries.slice(-12);
     var width = 360;
     var height = 200;
@@ -472,14 +477,12 @@
     var rawMin = Math.min.apply(null, values);
     var rawMax = Math.max.apply(null, values);
 
-    // Nice 15-second grid bounds
     var yMin = Math.max(0, Math.floor((rawMin - 10) / 15) * 15);
     var yMax = Math.ceil((rawMax + 10) / 15) * 15;
     if (yMax - yMin < 30) {
       yMax = yMin + 30;
     }
 
-    // 4 horizontal gridlines
     var steps = 3;
     var gridHtml = '';
     for (var g = 0; g <= steps; g++) {
@@ -491,7 +494,6 @@
         '<text x="' + (padLeft - 8) + '" y="' + (yPos + 4).toFixed(1) + '" text-anchor="end" fill="#84a5b8" font-size="10" font-family="sans-serif">' + formatMMSS(val) + '</text>';
     }
 
-    // Map points
     var peakVal = Math.max.apply(null, values);
     var peakIdx = -1;
     for (var p = data.length - 1; p >= 0; p--) {
@@ -510,7 +512,6 @@
       return { x: x, y: y, item: d, idx: idx };
     });
 
-    // Smooth cubic bezier path
     var linePath = '';
     if (points.length === 1) {
       linePath = 'M ' + points[0].x.toFixed(1) + ' ' + points[0].y.toFixed(1);
@@ -527,7 +528,6 @@
       }
     }
 
-    // Area fill under curve
     var areaHtml = '';
     if (points.length > 1) {
       var bottomY = (padTop + plotH).toFixed(1);
@@ -537,14 +537,12 @@
       areaHtml = '<path d="' + areaPath + '" fill="url(#progAreaGrad)" />';
     }
 
-    // X-axis labels (up to 5 evenly spaced dates)
     var labelStep = Math.max(1, Math.ceil(points.length / 5));
     var xLabelsHtml = points.map(function(pt, idx) {
       if (idx % labelStep !== 0 && idx !== points.length - 1) return '';
       return '<text x="' + pt.x.toFixed(1) + '" y="' + (height - 8) + '" text-anchor="middle" fill="#84a5b8" font-size="10" font-family="sans-serif">' + escapeHtml(pt.item.dateShort) + '</text>';
     }).join('');
 
-    // Data point circles & trophy icon on peak
     var dotsHtml = points.map(function(pt) {
       var isPeak = pt.idx === peakIdx;
       var trophyMarkup = '';
@@ -944,7 +942,10 @@
       return '<button type="button" class="pb-card" data-pb-key="' + escapeHtml(r.key) + '">' +
         '<div class="pb-card-top">' +
           '<span class="pb-card-label">' + escapeHtml(r.name) + '</span>' +
-          '<span class="pb-chart-hint">Chart &rsaquo;</span>' +
+          '<svg class="pb-card-chart-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>' +
+            '<polyline points="16 7 22 7 22 13"></polyline>' +
+          '</svg>' +
         '</div>' +
         '<div class="pb-card-val">' + (best ? formatMMSS(best) : '--:--') + '</div>' +
       '</button>';
