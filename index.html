@@ -73,7 +73,7 @@
       <div class="log-header">
         <div>
           <h2>Progression Log</h2>
-          <p class="subtitle">Personal Bests &amp; Session History</p>
+          <p class="subtitle">Tap a Personal Best to view progression</p>
         </div>
         <div class="backup-actions">
           <button type="button" id="exportBackupBtn" class="btn-ghost btn-sm">Export</button>
@@ -124,6 +124,22 @@
         <button type="button" class="icon-btn" id="closeVoiceModalBtn" aria-label="Close">&times;</button>
       </div>
       <div class="voice-list" id="voiceListContainer"></div>
+    </div>
+  </div>
+
+  <!-- Progression Chart Modal -->
+  <div id="progressionModal" class="voice-modal" role="dialog" aria-modal="true" aria-labelledby="progModalTitle" hidden>
+    <div class="voice-modal-card prog-modal-card">
+      <div class="voice-modal-header">
+        <div>
+          <div class="prog-modal-kicker" id="progModalBadge">Max Hold</div>
+          <h3 id="progModalTitle">Baseline Max Breath Hold</h3>
+        </div>
+        <button type="button" class="icon-btn" id="closeProgModalBtn" aria-label="Close">&times;</button>
+      </div>
+      <div class="prog-stats-row" id="progStatsRow"></div>
+      <div class="prog-chart-wrap" id="progChartWrap"></div>
+      <div class="prog-recent-section" id="progRecentSection"></div>
     </div>
   </div>
 

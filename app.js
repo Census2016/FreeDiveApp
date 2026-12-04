@@ -147,6 +147,16 @@
     return m + ':' + String(s).padStart(2, '0') + ' Rest';
   }
 
+  function extractShortDate(dateStr) {
+    if (!dateStr) return '';
+    var part = String(dateStr).split('•')[0].trim();
+    var tokens = part.split(' ');
+    if (tokens.length >= 2) {
+      return tokens[0] + ' ' + tokens[1];
+    }
+    return part.slice(0, 8);
+  }
+
   // ==================== TEXT-TO-SPEECH (VOICE CUES & PICKER) ====================
   function loadVoices() {
     if (!('speechSynthesis' in window)) return;
@@ -319,7 +329,6 @@
       return;
     }
 
-    // Sort English voices to the top, then alphabetically
     var sorted = availableVoices.slice().sort(function(a, b) {
       var aEn = (a.lang || '').toLowerCase().indexOf('en') === 0 ? 0 : 1;
       var bEn = (b.lang || '').toLowerCase().indexOf('en') === 0 ? 0 : 1;
@@ -349,6 +358,243 @@
     }).join('');
 
     listEl.innerHTML = html;
+  }
+
+  // ==================== PROGRESSION CHART MODAL ====================
+  function getHistoryForRound(roundKey, roundName) {
+    var points = [];
+    // sessions is newest-first; iterate backwards to get chronological order
+    for (var i = sessions.length - 1; i >= 0; i--) {
+      var sess = sessions[i];
+      var holds = sess.holds || [];
+      for (var j = 0; j < holds.length; j++) {
+        var h = holds[j];
+        var matchByKey = h.key && h.key === roundKey;
+        var matchByName = !h.key && h.name && h.name === roundName;
+        if ((matchByKey || matchByName) && typeof h.seconds === 'number' && h.seconds > 0) {
+          points.push({
+            date: sess.date || '',
+            shortDate: extractShortDate(sess.date),
+            seconds: h.seconds,
+            isPR: Boolean(h.isPR)
+          });
+          break;
+        }
+      }
+    }
+    return points;
+  }
+
+  function buildProgressionSVG(points) {
+    var width = 360;
+    var height = 185;
+    var padLeft = 44;
+    var padRight = 18;
+    var padTop = 26;
+    var padBottom = 28;
+    var plotW = width - padLeft - padRight;
+    var plotH = height - padTop - padBottom;
+
+    var vals = points.map(function(p) { return p.seconds; });
+    var rawMin = Math.min.apply(null, vals);
+    var rawMax = Math.max.apply(null, vals);
+
+    var yMin = Math.max(0, Math.floor((rawMin - 10) / 15) * 15);
+    var yMax = Math.ceil((rawMax + 10) / 15) * 15;
+    if (yMax <= yMin) {
+      yMax = yMin + 30;
+    }
+
+    var yRange = yMax - yMin;
+    var ySteps = 3;
+    var gridHtml = '';
+    for (var g = 0; g <= ySteps; g++) {
+      var frac = g / ySteps;
+      var valSec = Math.round(yMin + frac * yRange);
+      var yPos = padTop + plotH - frac * plotH;
+      gridHtml += '<line x1="' + padLeft + '" y1="' + yPos.toFixed(1) + '" x2="' + (width - padRight) + '" y2="' + yPos.toFixed(1) + '" stroke="rgba(132,165,184,0.16)" stroke-width="1" />';
+      gridHtml += '<text x="' + (padLeft - 7) + '" y="' + (yPos + 3.5).toFixed(1) + '" text-anchor="end" fill="#84a5b8" font-size="10" font-family="inherit">' + formatMMSS(valSec) + '</text>';
+    }
+
+    var bestSec = rawMax;
+    var bestIdx = 0;
+    for (var b = 0; b < points.length; b++) {
+      if (points[b].seconds >= bestSec) {
+        bestSec = points[b].seconds;
+        bestIdx = b;
+      }
+    }
+
+    var coords = points.map(function(p, idx) {
+      var x = points.length === 1
+        ? padLeft + plotW / 2
+        : padLeft + (idx / (points.length - 1)) * plotW;
+      var y = padTop + plotH - ((p.seconds - yMin) / yRange) * plotH;
+      return { x: x, y: y, point: p, idx: idx };
+    });
+
+    // Smooth SVG path (Catmull-Rom to cubic bezier)
+    var linePath = '';
+    if (coords.length === 1) {
+      linePath = 'M ' + coords[0].x.toFixed(1) + ' ' + coords[0].y.toFixed(1);
+    } else {
+      linePath = 'M ' + coords[0].x.toFixed(1) + ' ' + coords[0].y.toFixed(1);
+      for (var k = 0; k < coords.length - 1; k++) {
+        var p0 = coords[k === 0 ? k : k - 1];
+        var p1 = coords[k];
+        var p2 = coords[k + 1];
+        var p3 = coords[k + 2 < coords.length ? k + 2 : k + 1];
+
+        var cp1x = p1.x + (p2.x - p0.x) / 6;
+        var cp1y = p1.y + (p2.y - p0.y) / 6;
+        var cp2x = p2.x - (p3.x - p1.x) / 6;
+        var cp2y = p2.y - (p3.y - p1.y) / 6;
+
+        cp1y = Math.max(padTop, Math.min(padTop + plotH, cp1y));
+        cp2y = Math.max(padTop, Math.min(padTop + plotH, cp2y));
+
+        linePath += ' C ' + cp1x.toFixed(1) + ' ' + cp1y.toFixed(1) + ', ' + cp2x.toFixed(1) + ' ' + cp2y.toFixed(1) + ', ' + p2.x.toFixed(1) + ' ' + p2.y.toFixed(1);
+      }
+    }
+
+    var areaHtml = '';
+    if (coords.length > 1) {
+      var baseY = (padTop + plotH).toFixed(1);
+      var areaPath = linePath + ' L ' + coords[coords.length - 1].x.toFixed(1) + ' ' + baseY + ' L ' + coords[0].x.toFixed(1) + ' ' + baseY + ' Z';
+      areaHtml = '<path d="' + areaPath + '" fill="url(#progAreaGrad)" />';
+    }
+
+    // X-axis date labels (max 5 evenly spaced so they never overlap)
+    var maxLabels = 5;
+    var step = coords.length <= maxLabels ? 1 : Math.ceil((coords.length - 1) / (maxLabels - 1));
+    var xLabelsHtml = '';
+    for (var xIdx = 0; xIdx < coords.length; xIdx += step) {
+      var c = coords[xIdx];
+      xLabelsHtml += '<text x="' + c.x.toFixed(1) + '" y="' + (height - 7) + '" text-anchor="middle" fill="#84a5b8" font-size="9.5" font-family="inherit">' + escapeHtml(c.point.shortDate) + '</text>';
+    }
+    if (coords.length > 1 && (coords.length - 1) % step !== 0) {
+      var lastC = coords[coords.length - 1];
+      xLabelsHtml += '<text x="' + lastC.x.toFixed(1) + '" y="' + (height - 7) + '" text-anchor="middle" fill="#84a5b8" font-size="9.5" font-family="inherit">' + escapeHtml(lastC.point.shortDate) + '</text>';
+    }
+
+    // Dots & PR Trophy badge
+    var dotsHtml = coords.map(function(c) {
+      var isBest = c.idx === bestIdx;
+      var r = isBest ? 5 : 3.8;
+      var dot = '<circle cx="' + c.x.toFixed(1) + '" cy="' + c.y.toFixed(1) + '" r="' + r + '" fill="#061422" stroke="#2dd4bf" stroke-width="2.4" />';
+      if (isBest) {
+        dot += '<text x="' + c.x.toFixed(1) + '" y="' + (c.y - 10).toFixed(1) + '" text-anchor="middle" font-size="12">🏆</text>';
+      }
+      return dot;
+    }).join('');
+
+    return (
+      '<svg class="prog-svg" viewBox="0 0 ' + width + ' ' + height + '" preserveAspectRatio="none">' +
+        '<defs>' +
+          '<linearGradient id="progAreaGrad" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.32" />' +
+            '<stop offset="100%" stop-color="#2dd4bf" stop-opacity="0.0" />' +
+          '</linearGradient>' +
+          '<filter id="progGlow" x="-20%" y="-20%" width="140%" height="140%">' +
+            '<feGaussianBlur stdDeviation="2.5" result="blur" />' +
+            '<feMerge>' +
+              '<feMergeNode in="blur" />' +
+              '<feMergeNode in="SourceGraphic" />' +
+            '</feMerge>' +
+          '</filter>' +
+        '</defs>' +
+        gridHtml +
+        areaHtml +
+        (coords.length > 1 ? '<path d="' + linePath + '" fill="none" stroke="#2dd4bf" stroke-width="2.6" stroke-linecap="round" filter="url(#progGlow)" />' : '') +
+        dotsHtml +
+        xLabelsHtml +
+      '</svg>'
+    );
+  }
+
+  function openProgressionModal(roundKey) {
+    var roundDef = null;
+    for (var i = 0; i < DEFAULT_ROUNDS.length; i++) {
+      if (DEFAULT_ROUNDS[i].key === roundKey) {
+        roundDef = DEFAULT_ROUNDS[i];
+        break;
+      }
+    }
+    if (!roundDef) return;
+
+    var modal = document.getElementById('progressionModal');
+    var titleEl = document.getElementById('progModalTitle');
+    var statsEl = document.getElementById('progStatsRow');
+    var chartEl = document.getElementById('progChartWrap');
+    var attemptsEl = document.getElementById('progAttemptsList');
+    if (!modal || !titleEl || !statsEl || !chartEl || !attemptsEl) return;
+
+    titleEl.textContent = roundDef.name + ' — Progression';
+
+    var history = getHistoryForRound(roundDef.key, roundDef.name);
+    var storedBest = personalBests[roundDef.key] || 0;
+
+    if (history.length === 0 && !storedBest) {
+      statsEl.innerHTML = '';
+      chartEl.innerHTML = '<div class="prog-empty">No recorded holds for this round yet. Complete a session and tap <strong>Finish &amp; Log Workout</strong> to track your progress.</div>';
+      attemptsEl.innerHTML = '';
+      modal.hidden = false;
+      return;
+    }
+
+    var sum = 0;
+    var maxFromHistory = 0;
+    for (var k = 0; k < history.length; k++) {
+      sum += history[k].seconds;
+      if (history[k].seconds > maxFromHistory) {
+        maxFromHistory = history[k].seconds;
+      }
+    }
+
+    var bestSec = Math.max(storedBest, maxFromHistory);
+    var avgSec = history.length > 0 ? Math.round(sum / history.length) : bestSec;
+    var totalCount = history.length > 0 ? history.length : (storedBest ? 1 : 0);
+
+    statsEl.innerHTML =
+      '<div class="prog-stat">' +
+        '<div class="prog-stat-label">Personal Best</div>' +
+        '<div class="prog-stat-val accent">' + formatMMSS(bestSec) + '</div>' +
+      '</div>' +
+      '<div class="prog-stat">' +
+        '<div class="prog-stat-label">Average</div>' +
+        '<div class="prog-stat-val">' + formatMMSS(avgSec) + '</div>' +
+      '</div>' +
+      '<div class="prog-stat">' +
+        '<div class="prog-stat-label">Total Holds</div>' +
+        '<div class="prog-stat-val">' + totalCount + '</div>' +
+      '</div>';
+
+    if (history.length > 0) {
+      chartEl.innerHTML = buildProgressionSVG(history);
+
+      var recent = history.slice().reverse().slice(0, 6);
+      attemptsEl.innerHTML =
+        '<div class="prog-attempts-title">Recent Attempts</div>' +
+        recent.map(function(item) {
+          var isTop = item.seconds === bestSec;
+          return '<div class="prog-attempt-row">' +
+            '<span class="prog-attempt-date">' + escapeHtml(item.date) + '</span>' +
+            '<span class="prog-attempt-time">' + formatMMSS(item.seconds) + (isTop ? ' 🏆' : '') + '</span>' +
+          '</div>';
+        }).join('');
+    } else {
+      chartEl.innerHTML = '<div class="prog-empty">Personal best recorded (' + formatMMSS(storedBest) + '). Log more sessions to plot your trend line.</div>';
+      attemptsEl.innerHTML = '';
+    }
+
+    modal.hidden = false;
+  }
+
+  function closeProgressionModal() {
+    var modal = document.getElementById('progressionModal');
+    if (modal) {
+      modal.hidden = true;
+    }
   }
 
   // ==================== AUDIO & WAKE LOCK ====================
@@ -459,7 +705,6 @@
       holdElapsedSec = Math.floor((Date.now() - holdStartTime) / 1000);
       if (timerEl) timerEl.textContent = formatMMSS(holdElapsedSec);
 
-      // Announce at 30s and every 15s thereafter
       if (
         holdElapsedSec >= 30 &&
         (holdElapsedSec - 30) % 15 === 0 &&
@@ -498,7 +743,6 @@
     var overlay = document.getElementById('holdOverlay');
     if (overlay) overlay.classList.remove('active');
 
-    // Auto-advance focus to next round if available
     if (idx < sessionState.length - 1) {
       selectedIdx = idx + 1;
     }
@@ -716,10 +960,18 @@
 
     pbGrid.innerHTML = DEFAULT_ROUNDS.map(function(r) {
       var best = personalBests[r.key];
-      return '<div class="pb-card">' +
-        '<div class="pb-card-label">' + escapeHtml(r.name) + '</div>' +
+      return '<button type="button" class="pb-card" data-pb-key="' + escapeHtml(r.key) + '">' +
+        '<div class="pb-card-top">' +
+          '<span class="pb-card-label">' + escapeHtml(r.name) + '</span>' +
+          '<span class="pb-card-chart-icon" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+              '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>' +
+              '<polyline points="16 7 22 7 22 13"></polyline>' +
+            '</svg>' +
+          '</span>' +
+        '</div>' +
         '<div class="pb-card-val">' + (best ? formatMMSS(best) : '--:--') + '</div>' +
-      '</div>';
+      '</button>';
     }).join('');
 
     if (sessions.length === 0) {
@@ -877,6 +1129,19 @@
       });
     }
 
+    var closeProgModalBtn = document.getElementById('closeProgModalBtn');
+    var progModal = document.getElementById('progressionModal');
+    if (closeProgModalBtn) {
+      closeProgModalBtn.addEventListener('click', closeProgressionModal);
+    }
+    if (progModal) {
+      progModal.addEventListener('click', function(e) {
+        if (e.target === progModal) {
+          closeProgressionModal();
+        }
+      });
+    }
+
     var safetyBtn = document.getElementById('safetyInfoBtn');
     var safetyBanner = document.getElementById('safetyBanner');
     if (safetyBtn && safetyBanner) {
@@ -910,6 +1175,12 @@
     }
 
     document.addEventListener('click', function(e) {
+      var pbCard = e.target.closest('[data-pb-key]');
+      if (pbCard) {
+        openProgressionModal(pbCard.getAttribute('data-pb-key'));
+        return;
+      }
+
       var testVoiceBtn = e.target.closest('[data-test-voice-uri]');
       if (testVoiceBtn) {
         e.stopPropagation();
