@@ -119,6 +119,10 @@
   var restInterval = null;
   var audioCtx = null;
 
+  // Speech State
+  var preferredVoice = null;
+  var activeUtterance = null;
+
   function escapeHtml(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')
@@ -143,7 +147,26 @@
     return m + ':' + String(s).padStart(2, '0') + ' Rest';
   }
 
-  // ==================== TEXT-TO-SPEECH (VOICE CUES) ====================
+  // ==================== TEXT-TO-SPEECH (ANDROID-SAFE) ====================
+  function loadVoices() {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      var voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) return;
+      preferredVoice =
+        voices.find(function(v) { return v.lang === 'en-US' && v.default; }) ||
+        voices.find(function(v) { return v.lang && v.lang.indexOf('en') === 0; }) ||
+        voices[0];
+    } catch (e) {}
+  }
+
+  if ('speechSynthesis' in window) {
+    loadVoices();
+    if (typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+  }
+
   function formatSpokenTime(totalSec) {
     var mins = Math.floor(totalSec / 60);
     var secs = totalSec % 60;
@@ -157,14 +180,42 @@
     return parts.join(' ');
   }
 
+  function unlockSpeech() {
+    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    try {
+      loadVoices();
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+      var primer = new SpeechSynthesisUtterance(' ');
+      primer.lang = 'en-US';
+      primer.volume = 0;
+      primer.rate = 1.0;
+      if (preferredVoice) primer.voice = preferredVoice;
+      activeUtterance = primer;
+      window.speechSynthesis.speak(primer);
+    } catch (e) {}
+  }
+
   function speakText(text) {
     if (!voiceEnabled || !('speechSynthesis' in window)) return;
     try {
-      window.speechSynthesis.cancel();
+      loadVoices();
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
       var utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'en-US';
       utterance.rate = 0.95;
       utterance.pitch = 1.0;
       utterance.volume = 1.0;
+      if (preferredVoice) {
+        utterance.voice = preferredVoice;
+      }
+      activeUtterance = utterance;
+      utterance.onend = function() {
+        activeUtterance = null;
+      };
       window.speechSynthesis.speak(utterance);
     } catch (e) {}
   }
@@ -173,6 +224,7 @@
     if ('speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
+        activeUtterance = null;
       } catch (e) {}
     }
   }
@@ -195,10 +247,11 @@
     safeWriteStorage('apnea_voice_enabled', voiceEnabled);
     updateVoiceToggleUI();
 
+    stopSpeech();
     if (voiceEnabled) {
-      speakText('Voice cues on');
-    } else {
-      stopSpeech();
+      setTimeout(function() {
+        speakText('Voice cues on');
+      }, 60);
     }
   }
 
@@ -285,7 +338,7 @@
   function startHold(idx) {
     selectedIdx = idx;
     unlockAudio();
-    stopSpeech();
+    unlockSpeech();
     stopRestTimer(false);
 
     activeHoldIdx = idx;
