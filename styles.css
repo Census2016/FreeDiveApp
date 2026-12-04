@@ -96,6 +96,44 @@ h1 {
   cursor: pointer;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.voice-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.voice-toggle-btn .voice-wave {
+  opacity: 0.3;
+  transition: opacity 0.2s ease;
+}
+
+.voice-toggle-btn.active {
+  border-color: var(--border-glow);
+  background: rgba(45, 212, 191, 0.14);
+  color: var(--accent);
+  box-shadow: 0 0 12px rgba(45, 212, 191, 0.18);
+}
+
+.voice-toggle-btn.active .voice-wave {
+  opacity: 1;
+}
+
 .safety-banner {
   margin-top: 10px;
   padding: 10px 12px;

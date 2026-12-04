@@ -86,6 +86,7 @@
   var personalBests = safeReadStorage('apnea_pbs', {});
   var customNotes = safeReadStorage('apnea_custom_notes', {});
   var customRests = safeReadStorage('apnea_custom_rests', {});
+  var voiceEnabled = safeReadStorage('apnea_voice_enabled', false);
 
   var sessionState = DEFAULT_ROUNDS.map(function(r) {
     return {
@@ -108,6 +109,7 @@
   var activeHoldIdx = null;
   var holdStartTime = 0;
   var holdElapsedSec = 0;
+  var lastAnnouncedSec = 0;
   var holdInterval = null;
   var wakeLock = null;
 
@@ -139,6 +141,65 @@
     var s = sec % 60;
     if (m === 0) return s + 's Rest';
     return m + ':' + String(s).padStart(2, '0') + ' Rest';
+  }
+
+  // ==================== TEXT-TO-SPEECH (VOICE CUES) ====================
+  function formatSpokenTime(totalSec) {
+    var mins = Math.floor(totalSec / 60);
+    var secs = totalSec % 60;
+    var parts = [];
+    if (mins > 0) {
+      parts.push(mins + (mins === 1 ? ' minute' : ' minutes'));
+    }
+    if (secs > 0) {
+      parts.push(secs + (secs === 1 ? ' second' : ' seconds'));
+    }
+    return parts.join(' ');
+  }
+
+  function speakText(text) {
+    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      var utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 0.95;
+      utterance.pitch = 1.0;
+      utterance.volume = 1.0;
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {}
+  }
+
+  function stopSpeech() {
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (e) {}
+    }
+  }
+
+  function updateVoiceToggleUI() {
+    var btn = document.getElementById('voiceToggleBtn');
+    var label = document.getElementById('voiceToggleLabel');
+    if (!btn || !label) return;
+    btn.classList.toggle('active', Boolean(voiceEnabled));
+    btn.setAttribute('aria-pressed', voiceEnabled ? 'true' : 'false');
+    label.textContent = voiceEnabled ? 'Voice On' : 'Voice Off';
+  }
+
+  function toggleVoiceCues() {
+    if (!('speechSynthesis' in window)) {
+      alert('Text-to-speech is not supported on this browser.');
+      return;
+    }
+    voiceEnabled = !voiceEnabled;
+    safeWriteStorage('apnea_voice_enabled', voiceEnabled);
+    updateVoiceToggleUI();
+
+    if (voiceEnabled) {
+      speakText('Voice cues on');
+    } else {
+      stopSpeech();
+    }
   }
 
   // ==================== AUDIO & WAKE LOCK ====================
@@ -224,10 +285,12 @@
   function startHold(idx) {
     selectedIdx = idx;
     unlockAudio();
+    stopSpeech();
     stopRestTimer(false);
 
     activeHoldIdx = idx;
     holdElapsedSec = 0;
+    lastAnnouncedSec = 0;
     holdStartTime = Date.now();
 
     var overlay = document.getElementById('holdOverlay');
@@ -246,6 +309,16 @@
     holdInterval = setInterval(function() {
       holdElapsedSec = Math.floor((Date.now() - holdStartTime) / 1000);
       if (timerEl) timerEl.textContent = formatMMSS(holdElapsedSec);
+
+      // Announce at 30s and every 15s thereafter
+      if (
+        holdElapsedSec >= 30 &&
+        (holdElapsedSec - 30) % 15 === 0 &&
+        holdElapsedSec !== lastAnnouncedSec
+      ) {
+        lastAnnouncedSec = holdElapsedSec;
+        speakText(formatSpokenTime(holdElapsedSec));
+      }
     }, 250);
   }
 
@@ -254,6 +327,7 @@
     clearInterval(holdInterval);
     holdInterval = null;
     releaseWakeLock();
+    stopSpeech();
 
     var idx = activeHoldIdx;
     activeHoldIdx = null;
@@ -628,7 +702,13 @@
   }
 
   function init() {
+    updateVoiceToggleUI();
     renderTrainer();
+
+    var voiceBtn = document.getElementById('voiceToggleBtn');
+    if (voiceBtn) {
+      voiceBtn.addEventListener('click', toggleVoiceCues);
+    }
 
     var safetyBtn = document.getElementById('safetyInfoBtn');
     var safetyBanner = document.getElementById('safetyBanner');

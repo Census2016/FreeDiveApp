@@ -20,7 +20,17 @@
           <h1>Apnea Dry Trainer</h1>
           <div class="safety-pill">Dry Training Only &bull; Sit or Lie Down</div>
         </div>
-        <button type="button" class="icon-btn" id="safetyInfoBtn" title="Safety Guidelines" aria-label="Safety Guidelines">!</button>
+        <div class="header-actions">
+          <button type="button" class="voice-toggle-btn" id="voiceToggleBtn" title="Toggle Voice Cues" aria-label="Toggle Voice Cues" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path class="voice-wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path class="voice-wave" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <span id="voiceToggleLabel">Voice Off</span>
+          </button>
+          <button type="button" class="icon-btn" id="safetyInfoBtn" title="Safety Guidelines" aria-label="Safety Guidelines">!</button>
+        </div>
       </div>
       <div class="safety-banner" id="safetyBanner" hidden>
         <strong>Dry Training Only:</strong> Always sit or lie down comfortably. Never practice breath-holds in water alone.
