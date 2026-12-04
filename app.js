@@ -149,12 +149,13 @@
 
   function extractShortDate(dateStr) {
     if (!dateStr) return '';
-    var part = String(dateStr).split('•')[0].trim();
-    var tokens = part.split(' ');
+    var parts = String(dateStr).split('•');
+    var dateOnly = parts[0].trim();
+    var tokens = dateOnly.split(/\s+/);
     if (tokens.length >= 2) {
       return tokens[0] + ' ' + tokens[1];
     }
-    return part.slice(0, 8);
+    return dateOnly;
   }
 
   // ==================== TEXT-TO-SPEECH (VOICE CUES & PICKER) ====================
@@ -309,6 +310,7 @@
     var modal = document.getElementById('voiceModal');
     if (modal) {
       modal.hidden = false;
+      modal.style.display = 'flex';
       renderVoiceModalList();
     }
   }
@@ -317,6 +319,7 @@
     var modal = document.getElementById('voiceModal');
     if (modal) {
       modal.hidden = true;
+      modal.style.display = 'none';
     }
   }
 
@@ -361,157 +364,6 @@
   }
 
   // ==================== PROGRESSION CHART MODAL ====================
-  function getHistoryForRound(roundKey, roundName) {
-    var points = [];
-    // sessions is newest-first; iterate backwards to get chronological order
-    for (var i = sessions.length - 1; i >= 0; i--) {
-      var sess = sessions[i];
-      var holds = sess.holds || [];
-      for (var j = 0; j < holds.length; j++) {
-        var h = holds[j];
-        var matchByKey = h.key && h.key === roundKey;
-        var matchByName = !h.key && h.name && h.name === roundName;
-        if ((matchByKey || matchByName) && typeof h.seconds === 'number' && h.seconds > 0) {
-          points.push({
-            date: sess.date || '',
-            shortDate: extractShortDate(sess.date),
-            seconds: h.seconds,
-            isPR: Boolean(h.isPR)
-          });
-          break;
-        }
-      }
-    }
-    return points;
-  }
-
-  function buildProgressionSVG(points) {
-    var width = 360;
-    var height = 185;
-    var padLeft = 44;
-    var padRight = 18;
-    var padTop = 26;
-    var padBottom = 28;
-    var plotW = width - padLeft - padRight;
-    var plotH = height - padTop - padBottom;
-
-    var vals = points.map(function(p) { return p.seconds; });
-    var rawMin = Math.min.apply(null, vals);
-    var rawMax = Math.max.apply(null, vals);
-
-    var yMin = Math.max(0, Math.floor((rawMin - 10) / 15) * 15);
-    var yMax = Math.ceil((rawMax + 10) / 15) * 15;
-    if (yMax <= yMin) {
-      yMax = yMin + 30;
-    }
-
-    var yRange = yMax - yMin;
-    var ySteps = 3;
-    var gridHtml = '';
-    for (var g = 0; g <= ySteps; g++) {
-      var frac = g / ySteps;
-      var valSec = Math.round(yMin + frac * yRange);
-      var yPos = padTop + plotH - frac * plotH;
-      gridHtml += '<line x1="' + padLeft + '" y1="' + yPos.toFixed(1) + '" x2="' + (width - padRight) + '" y2="' + yPos.toFixed(1) + '" stroke="rgba(132,165,184,0.16)" stroke-width="1" />';
-      gridHtml += '<text x="' + (padLeft - 7) + '" y="' + (yPos + 3.5).toFixed(1) + '" text-anchor="end" fill="#84a5b8" font-size="10" font-family="inherit">' + formatMMSS(valSec) + '</text>';
-    }
-
-    var bestSec = rawMax;
-    var bestIdx = 0;
-    for (var b = 0; b < points.length; b++) {
-      if (points[b].seconds >= bestSec) {
-        bestSec = points[b].seconds;
-        bestIdx = b;
-      }
-    }
-
-    var coords = points.map(function(p, idx) {
-      var x = points.length === 1
-        ? padLeft + plotW / 2
-        : padLeft + (idx / (points.length - 1)) * plotW;
-      var y = padTop + plotH - ((p.seconds - yMin) / yRange) * plotH;
-      return { x: x, y: y, point: p, idx: idx };
-    });
-
-    // Smooth SVG path (Catmull-Rom to cubic bezier)
-    var linePath = '';
-    if (coords.length === 1) {
-      linePath = 'M ' + coords[0].x.toFixed(1) + ' ' + coords[0].y.toFixed(1);
-    } else {
-      linePath = 'M ' + coords[0].x.toFixed(1) + ' ' + coords[0].y.toFixed(1);
-      for (var k = 0; k < coords.length - 1; k++) {
-        var p0 = coords[k === 0 ? k : k - 1];
-        var p1 = coords[k];
-        var p2 = coords[k + 1];
-        var p3 = coords[k + 2 < coords.length ? k + 2 : k + 1];
-
-        var cp1x = p1.x + (p2.x - p0.x) / 6;
-        var cp1y = p1.y + (p2.y - p0.y) / 6;
-        var cp2x = p2.x - (p3.x - p1.x) / 6;
-        var cp2y = p2.y - (p3.y - p1.y) / 6;
-
-        cp1y = Math.max(padTop, Math.min(padTop + plotH, cp1y));
-        cp2y = Math.max(padTop, Math.min(padTop + plotH, cp2y));
-
-        linePath += ' C ' + cp1x.toFixed(1) + ' ' + cp1y.toFixed(1) + ', ' + cp2x.toFixed(1) + ' ' + cp2y.toFixed(1) + ', ' + p2.x.toFixed(1) + ' ' + p2.y.toFixed(1);
-      }
-    }
-
-    var areaHtml = '';
-    if (coords.length > 1) {
-      var baseY = (padTop + plotH).toFixed(1);
-      var areaPath = linePath + ' L ' + coords[coords.length - 1].x.toFixed(1) + ' ' + baseY + ' L ' + coords[0].x.toFixed(1) + ' ' + baseY + ' Z';
-      areaHtml = '<path d="' + areaPath + '" fill="url(#progAreaGrad)" />';
-    }
-
-    // X-axis date labels (max 5 evenly spaced so they never overlap)
-    var maxLabels = 5;
-    var step = coords.length <= maxLabels ? 1 : Math.ceil((coords.length - 1) / (maxLabels - 1));
-    var xLabelsHtml = '';
-    for (var xIdx = 0; xIdx < coords.length; xIdx += step) {
-      var c = coords[xIdx];
-      xLabelsHtml += '<text x="' + c.x.toFixed(1) + '" y="' + (height - 7) + '" text-anchor="middle" fill="#84a5b8" font-size="9.5" font-family="inherit">' + escapeHtml(c.point.shortDate) + '</text>';
-    }
-    if (coords.length > 1 && (coords.length - 1) % step !== 0) {
-      var lastC = coords[coords.length - 1];
-      xLabelsHtml += '<text x="' + lastC.x.toFixed(1) + '" y="' + (height - 7) + '" text-anchor="middle" fill="#84a5b8" font-size="9.5" font-family="inherit">' + escapeHtml(lastC.point.shortDate) + '</text>';
-    }
-
-    // Dots & PR Trophy badge
-    var dotsHtml = coords.map(function(c) {
-      var isBest = c.idx === bestIdx;
-      var r = isBest ? 5 : 3.8;
-      var dot = '<circle cx="' + c.x.toFixed(1) + '" cy="' + c.y.toFixed(1) + '" r="' + r + '" fill="#061422" stroke="#2dd4bf" stroke-width="2.4" />';
-      if (isBest) {
-        dot += '<text x="' + c.x.toFixed(1) + '" y="' + (c.y - 10).toFixed(1) + '" text-anchor="middle" font-size="12">🏆</text>';
-      }
-      return dot;
-    }).join('');
-
-    return (
-      '<svg class="prog-svg" viewBox="0 0 ' + width + ' ' + height + '" preserveAspectRatio="none">' +
-        '<defs>' +
-          '<linearGradient id="progAreaGrad" x1="0" y1="0" x2="0" y2="1">' +
-            '<stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.32" />' +
-            '<stop offset="100%" stop-color="#2dd4bf" stop-opacity="0.0" />' +
-          '</linearGradient>' +
-          '<filter id="progGlow" x="-20%" y="-20%" width="140%" height="140%">' +
-            '<feGaussianBlur stdDeviation="2.5" result="blur" />' +
-            '<feMerge>' +
-              '<feMergeNode in="blur" />' +
-              '<feMergeNode in="SourceGraphic" />' +
-            '</feMerge>' +
-          '</filter>' +
-        '</defs>' +
-        gridHtml +
-        areaHtml +
-        (coords.length > 1 ? '<path d="' + linePath + '" fill="none" stroke="#2dd4bf" stroke-width="2.6" stroke-linecap="round" filter="url(#progGlow)" />' : '') +
-        dotsHtml +
-        xLabelsHtml +
-      '</svg>'
-    );
-  }
-
   function openProgressionModal(roundKey) {
     var roundDef = null;
     for (var i = 0; i < DEFAULT_ROUNDS.length; i++) {
@@ -525,76 +377,205 @@
     var modal = document.getElementById('progressionModal');
     var titleEl = document.getElementById('progModalTitle');
     var statsEl = document.getElementById('progStatsRow');
-    var chartEl = document.getElementById('progChartWrap');
+    var chartWrap = document.getElementById('progChartWrap');
     var attemptsEl = document.getElementById('progAttemptsList');
-    if (!modal || !titleEl || !statsEl || !chartEl || !attemptsEl) return;
+    if (!modal || !titleEl || !statsEl || !chartWrap || !attemptsEl) return;
 
     titleEl.textContent = roundDef.name + ' — Progression';
 
-    var history = getHistoryForRound(roundDef.key, roundDef.name);
-    var storedBest = personalBests[roundDef.key] || 0;
-
-    if (history.length === 0 && !storedBest) {
-      statsEl.innerHTML = '';
-      chartEl.innerHTML = '<div class="prog-empty">No recorded holds for this round yet. Complete a session and tap <strong>Finish &amp; Log Workout</strong> to track your progress.</div>';
-      attemptsEl.innerHTML = '';
-      modal.hidden = false;
-      return;
-    }
-
-    var sum = 0;
-    var maxFromHistory = 0;
-    for (var k = 0; k < history.length; k++) {
-      sum += history[k].seconds;
-      if (history[k].seconds > maxFromHistory) {
-        maxFromHistory = history[k].seconds;
+    // Collect chronological entries from sessions (oldest to newest)
+    var entries = [];
+    for (var sIdx = sessions.length - 1; sIdx >= 0; sIdx--) {
+      var sess = sessions[sIdx];
+      var holds = sess.holds || [];
+      for (var hIdx = 0; hIdx < holds.length; hIdx++) {
+        var h = holds[hIdx];
+        var matchesKey = h.key === roundKey || (!h.key && h.name === roundDef.name);
+        if (matchesKey && typeof h.seconds === 'number' && h.seconds > 0) {
+          entries.push({
+            dateFull: sess.date || 'Session',
+            dateShort: extractShortDate(sess.date),
+            seconds: h.seconds,
+            isPR: Boolean(h.isPR)
+          });
+        }
       }
     }
 
-    var bestSec = Math.max(storedBest, maxFromHistory);
-    var avgSec = history.length > 0 ? Math.round(sum / history.length) : bestSec;
-    var totalCount = history.length > 0 ? history.length : (storedBest ? 1 : 0);
+    var storedBest = personalBests[roundKey] || 0;
+    var computedBest = entries.reduce(function(max, item) {
+      return item.seconds > max ? item.seconds : max;
+    }, 0);
+    var bestSec = Math.max(storedBest, computedBest);
+
+    var avgSec = entries.length > 0
+      ? Math.round(entries.reduce(function(sum, item) { return sum + item.seconds; }, 0) / entries.length)
+      : 0;
 
     statsEl.innerHTML =
-      '<div class="prog-stat">' +
+      '<div class="prog-stat-box">' +
         '<div class="prog-stat-label">Personal Best</div>' +
-        '<div class="prog-stat-val accent">' + formatMMSS(bestSec) + '</div>' +
+        '<div class="prog-stat-value accent">' + (bestSec > 0 ? formatMMSS(bestSec) : '--:--') + '</div>' +
       '</div>' +
-      '<div class="prog-stat">' +
+      '<div class="prog-stat-box">' +
         '<div class="prog-stat-label">Average</div>' +
-        '<div class="prog-stat-val">' + formatMMSS(avgSec) + '</div>' +
+        '<div class="prog-stat-value">' + (avgSec > 0 ? formatMMSS(avgSec) : '--:--') + '</div>' +
       '</div>' +
-      '<div class="prog-stat">' +
+      '<div class="prog-stat-box">' +
         '<div class="prog-stat-label">Total Holds</div>' +
-        '<div class="prog-stat-val">' + totalCount + '</div>' +
+        '<div class="prog-stat-value">' + entries.length + '</div>' +
       '</div>';
 
-    if (history.length > 0) {
-      chartEl.innerHTML = buildProgressionSVG(history);
+    if (entries.length === 0) {
+      chartWrap.innerHTML = '<div class="prog-empty">No logged holds for this round yet.<br>Complete a workout and tap <strong>Finish &amp; Log Workout</strong> to track your progression.</div>';
+      attemptsEl.innerHTML = '';
+    } else {
+      chartWrap.innerHTML = buildProgressionSvg(entries);
 
-      var recent = history.slice().reverse().slice(0, 6);
+      var recent = entries.slice().reverse().slice(0, 6);
       attemptsEl.innerHTML =
         '<div class="prog-attempts-title">Recent Attempts</div>' +
         recent.map(function(item) {
-          var isTop = item.seconds === bestSec;
+          var badge = item.seconds === bestSec ? ' 🏆' : '';
           return '<div class="prog-attempt-row">' +
-            '<span class="prog-attempt-date">' + escapeHtml(item.date) + '</span>' +
-            '<span class="prog-attempt-time">' + formatMMSS(item.seconds) + (isTop ? ' 🏆' : '') + '</span>' +
+            '<span class="prog-attempt-date">' + escapeHtml(item.dateFull) + '</span>' +
+            '<span class="prog-attempt-time">' + formatMMSS(item.seconds) + badge + '</span>' +
           '</div>';
         }).join('');
-    } else {
-      chartEl.innerHTML = '<div class="prog-empty">Personal best recorded (' + formatMMSS(storedBest) + '). Log more sessions to plot your trend line.</div>';
-      attemptsEl.innerHTML = '';
     }
 
     modal.hidden = false;
+    modal.style.display = 'flex';
   }
 
   function closeProgressionModal() {
     var modal = document.getElementById('progressionModal');
     if (modal) {
       modal.hidden = true;
+      modal.style.display = 'none';
     }
+  }
+
+  function buildProgressionSvg(entries) {
+    // Limit chart to the last 12 sessions for readability
+    var data = entries.slice(-12);
+    var width = 360;
+    var height = 200;
+    var padLeft = 46;
+    var padRight = 22;
+    var padTop = 32;
+    var padBottom = 30;
+    var plotW = width - padLeft - padRight;
+    var plotH = height - padTop - padBottom;
+
+    var values = data.map(function(d) { return d.seconds; });
+    var rawMin = Math.min.apply(null, values);
+    var rawMax = Math.max.apply(null, values);
+
+    // Nice 15-second grid bounds
+    var yMin = Math.max(0, Math.floor((rawMin - 10) / 15) * 15);
+    var yMax = Math.ceil((rawMax + 10) / 15) * 15;
+    if (yMax - yMin < 30) {
+      yMax = yMin + 30;
+    }
+
+    // 4 horizontal gridlines
+    var steps = 3;
+    var gridHtml = '';
+    for (var g = 0; g <= steps; g++) {
+      var ratio = g / steps;
+      var val = Math.round(yMin + (yMax - yMin) * ratio);
+      var yPos = padTop + plotH - (ratio * plotH);
+      gridHtml +=
+        '<line x1="' + padLeft + '" y1="' + yPos.toFixed(1) + '" x2="' + (width - padRight) + '" y2="' + yPos.toFixed(1) + '" stroke="rgba(132,165,184,0.16)" stroke-width="1" />' +
+        '<text x="' + (padLeft - 8) + '" y="' + (yPos + 4).toFixed(1) + '" text-anchor="end" fill="#84a5b8" font-size="10" font-family="sans-serif">' + formatMMSS(val) + '</text>';
+    }
+
+    // Map points
+    var peakVal = Math.max.apply(null, values);
+    var peakIdx = -1;
+    for (var p = data.length - 1; p >= 0; p--) {
+      if (data[p].seconds === peakVal) {
+        peakIdx = p;
+        break;
+      }
+    }
+
+    var points = data.map(function(d, idx) {
+      var x = data.length === 1
+        ? padLeft + plotW / 2
+        : padLeft + (idx / (data.length - 1)) * plotW;
+      var norm = (d.seconds - yMin) / (yMax - yMin);
+      var y = padTop + plotH - (norm * plotH);
+      return { x: x, y: y, item: d, idx: idx };
+    });
+
+    // Smooth cubic bezier path
+    var linePath = '';
+    if (points.length === 1) {
+      linePath = 'M ' + points[0].x.toFixed(1) + ' ' + points[0].y.toFixed(1);
+    } else {
+      linePath = 'M ' + points[0].x.toFixed(1) + ' ' + points[0].y.toFixed(1);
+      for (var i = 0; i < points.length - 1; i++) {
+        var p0 = points[i];
+        var p1 = points[i + 1];
+        var cpx1 = p0.x + (p1.x - p0.x) * 0.4;
+        var cpy1 = p0.y;
+        var cpx2 = p0.x + (p1.x - p0.x) * 0.6;
+        var cpy2 = p1.y;
+        linePath += ' C ' + cpx1.toFixed(1) + ' ' + cpy1.toFixed(1) + ', ' + cpx2.toFixed(1) + ' ' + cpy2.toFixed(1) + ', ' + p1.x.toFixed(1) + ' ' + p1.y.toFixed(1);
+      }
+    }
+
+    // Area fill under curve
+    var areaHtml = '';
+    if (points.length > 1) {
+      var bottomY = (padTop + plotH).toFixed(1);
+      var areaPath = linePath +
+        ' L ' + points[points.length - 1].x.toFixed(1) + ' ' + bottomY +
+        ' L ' + points[0].x.toFixed(1) + ' ' + bottomY + ' Z';
+      areaHtml = '<path d="' + areaPath + '" fill="url(#progAreaGrad)" />';
+    }
+
+    // X-axis labels (up to 5 evenly spaced dates)
+    var labelStep = Math.max(1, Math.ceil(points.length / 5));
+    var xLabelsHtml = points.map(function(pt, idx) {
+      if (idx % labelStep !== 0 && idx !== points.length - 1) return '';
+      return '<text x="' + pt.x.toFixed(1) + '" y="' + (height - 8) + '" text-anchor="middle" fill="#84a5b8" font-size="10" font-family="sans-serif">' + escapeHtml(pt.item.dateShort) + '</text>';
+    }).join('');
+
+    // Data point circles & trophy icon on peak
+    var dotsHtml = points.map(function(pt) {
+      var isPeak = pt.idx === peakIdx;
+      var trophyMarkup = '';
+      if (isPeak) {
+        trophyMarkup = '<text x="' + pt.x.toFixed(1) + '" y="' + (pt.y - 12).toFixed(1) + '" text-anchor="middle" font-size="14">🏆</text>';
+      }
+      return trophyMarkup +
+        '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="' + (isPeak ? '5.5' : '4.2') + '" fill="#061624" stroke="#2dd4bf" stroke-width="2.5" />';
+    }).join('');
+
+    return '<svg viewBox="0 0 ' + width + ' ' + height + '" class="prog-svg" role="img" aria-label="Progression chart">' +
+      '<defs>' +
+        '<linearGradient id="progAreaGrad" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.28" />' +
+          '<stop offset="100%" stop-color="#2dd4bf" stop-opacity="0.0" />' +
+        '</linearGradient>' +
+        '<filter id="progGlow" x="-20%" y="-20%" width="140%" height="140%">' +
+          '<feGaussianBlur stdDeviation="3" result="blur" />' +
+          '<feMerge>' +
+            '<feMergeNode in="blur" />' +
+            '<feMergeNode in="SourceGraphic" />' +
+          '</feMerge>' +
+        '</filter>' +
+      '</defs>' +
+      '<text x="' + (padLeft - 8) + '" y="14" text-anchor="end" fill="#84a5b8" font-size="9" font-weight="600" font-family="sans-serif">MM:SS</text>' +
+      gridHtml +
+      areaHtml +
+      (points.length > 1 ? '<path d="' + linePath + '" fill="none" stroke="#2dd4bf" stroke-width="2.8" stroke-linecap="round" filter="url(#progGlow)" />' : '') +
+      xLabelsHtml +
+      dotsHtml +
+    '</svg>';
   }
 
   // ==================== AUDIO & WAKE LOCK ====================
@@ -963,12 +944,7 @@
       return '<button type="button" class="pb-card" data-pb-key="' + escapeHtml(r.key) + '">' +
         '<div class="pb-card-top">' +
           '<span class="pb-card-label">' + escapeHtml(r.name) + '</span>' +
-          '<span class="pb-card-chart-icon" aria-hidden="true">' +
-            '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
-              '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>' +
-              '<polyline points="16 7 22 7 22 13"></polyline>' +
-            '</svg>' +
-          '</span>' +
+          '<span class="pb-chart-hint">Chart &rsaquo;</span>' +
         '</div>' +
         '<div class="pb-card-val">' + (best ? formatMMSS(best) : '--:--') + '</div>' +
       '</button>';
@@ -1175,9 +1151,9 @@
     }
 
     document.addEventListener('click', function(e) {
-      var pbCard = e.target.closest('[data-pb-key]');
-      if (pbCard) {
-        openProgressionModal(pbCard.getAttribute('data-pb-key'));
+      var pbBtn = e.target.closest('[data-pb-key]');
+      if (pbBtn) {
+        openProgressionModal(pbBtn.getAttribute('data-pb-key'));
         return;
       }
 

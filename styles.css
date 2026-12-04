@@ -637,8 +637,9 @@ h2 {
   border-radius: 14px;
   padding: 12px;
   text-align: left;
+  font-family: inherit;
   cursor: pointer;
-  transition: border-color 0.2s ease, transform 0.12s ease, background 0.2s ease;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.12s ease;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -646,11 +647,12 @@ h2 {
 
 .pb-card:hover {
   border-color: var(--border-glow);
-  background: rgba(18, 44, 68, 0.85);
+  background: rgba(18, 46, 70, 0.85);
 }
 
 .pb-card:active {
   transform: scale(0.98);
+  border-color: var(--accent);
 }
 
 .pb-card-top {
@@ -677,12 +679,6 @@ h2 {
   color: var(--accent);
   margin-top: 6px;
   font-variant-numeric: tabular-nums;
-}
-
-.pb-card-hint {
-  font-size: 0.68rem;
-  color: var(--muted);
-  margin-top: 4px;
 }
 
 .history-list {
@@ -849,7 +845,7 @@ h2 {
   color: var(--muted);
 }
 
-/* Shared Modals (Voice Selection & Progression Chart) */
+/* Voice & Progression Modals */
 .voice-modal {
   position: fixed;
   inset: 0;
@@ -863,7 +859,7 @@ h2 {
 }
 
 .voice-modal[hidden] {
-  display: none;
+  display: none !important;
 }
 
 .voice-modal-card {
@@ -880,19 +876,15 @@ h2 {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
 }
 
-.prog-modal-card {
-  max-width: 440px;
-}
-
 .voice-modal-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
 }
 
 .voice-modal-header h3 {
-  font-size: 1.1rem;
+  font-size: 1.08rem;
   font-weight: 700;
   color: #ffffff;
 }
@@ -908,7 +900,7 @@ h2 {
   flex-direction: column;
   gap: 8px;
   overflow-y: auto;
-  max-height: 55vh;
+  max-height: 52vh;
   padding-right: 4px;
 }
 
@@ -921,9 +913,7 @@ h2 {
   border-radius: 12px;
   background: rgba(13, 33, 52, 0.75);
   border: 1px solid var(--border);
-  color: var(--text);
   cursor: pointer;
-  text-align: left;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
@@ -952,25 +942,29 @@ h2 {
 }
 
 .btn-test-voice {
-  padding: 5px 10px;
+  padding: 5px 11px;
   border-radius: 8px;
   border: 1px solid var(--border-glow);
   background: rgba(45, 212, 191, 0.12);
   color: var(--accent);
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .voice-empty {
-  padding: 16px;
-  text-align: center;
   font-size: 0.84rem;
   color: var(--muted);
+  text-align: center;
+  padding: 18px 8px;
 }
 
 /* Progression Chart Modal Specifics */
+.prog-modal-card {
+  max-width: 440px;
+}
+
 .prog-stats-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -978,10 +972,10 @@ h2 {
 }
 
 .prog-stat-box {
-  background: rgba(13, 33, 52, 0.75);
+  background: rgba(8, 24, 40, 0.85);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 10px;
+  padding: 9px 10px;
 }
 
 .prog-stat-label {
@@ -991,22 +985,22 @@ h2 {
   color: var(--muted);
 }
 
-.prog-stat-value {
+.prog-stat-val {
   font-size: 1.05rem;
   font-weight: 700;
   color: var(--accent);
-  margin-top: 3px;
+  margin-top: 2px;
   font-variant-numeric: tabular-nums;
 }
 
 .prog-chart-wrap {
-  background: rgba(6, 18, 30, 0.8);
+  background: rgba(5, 16, 28, 0.75);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 14px;
   padding: 12px 10px 8px;
 }
 
-.prog-chart-svg {
+.prog-svg {
   width: 100%;
   height: auto;
   display: block;
@@ -1019,24 +1013,31 @@ h2 {
   gap: 6px;
 }
 
+.prog-attempts-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
 .prog-attempts-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 150px;
+  max-height: 135px;
   overflow-y: auto;
-  padding-right: 4px;
 }
 
 .prog-attempt-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 12px;
+  padding: 7px 10px;
   border-radius: 10px;
   background: rgba(13, 33, 52, 0.65);
   border: 1px solid rgba(86, 196, 211, 0.12);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
 }
 
 .prog-attempt-date {
