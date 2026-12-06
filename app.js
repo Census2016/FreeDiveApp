@@ -67,8 +67,6 @@
     { label: '2m', sec: 120 }
   ];
 
-  var DRAFT_STORAGE_KEY = 'apnea_in_progress';
-
   function safeReadStorage(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -96,64 +94,80 @@
   var customRests = safeReadStorage('apnea_custom_rests', {});
   var voiceEnabled = safeReadStorage('apnea_voice_enabled', false);
   var selectedVoiceURI = safeReadStorage('apnea_selected_voice', '');
+  var savedDraft = safeReadStorage('apnea_in_progress', null);
 
-  var savedDraft = safeReadStorage(DRAFT_STORAGE_KEY, null);
-  var restoredFromDraft = false;
+  var hasRestoredSession = false;
+  var selectedIdx = 0;
 
   var sessionState = DEFAULT_ROUNDS.map(function(r) {
-    var draftRound = null;
-    if (savedDraft && Array.isArray(savedDraft.rounds)) {
-      for (var i = 0; i < savedDraft.rounds.length; i++) {
-        if (savedDraft.rounds[i] && savedDraft.rounds[i].key === r.key) {
-          draftRound = savedDraft.rounds[i];
-          break;
-        }
+    var restoredSec = null;
+    var restoredPR = false;
+    if (savedDraft && savedDraft.rounds && savedDraft.rounds[r.key]) {
+      var d = savedDraft.rounds[r.key];
+      if (typeof d.seconds === 'number' && d.seconds > 0) {
+        restoredSec = d.seconds;
+        restoredPR = Boolean(d.isPR);
+        hasRestoredSession = true;
       }
     }
-    var secVal = (draftRound && typeof draftRound.seconds === 'number') ? draftRound.seconds : null;
-    if (secVal !== null) restoredFromDraft = true;
-
     return {
       key: r.key,
       shortLabel: r.shortLabel,
       badge: r.badge,
       type: r.type,
       name: r.name,
-      seconds: secVal,
-      isPR: Boolean(draftRound && draftRound.isPR),
+      seconds: restoredSec,
+      isPR: restoredPR,
       noteOpen: false,
       restSec: typeof customRests[r.key] === 'number' ? customRests[r.key] : r.defaultRest,
       note: typeof customNotes[r.key] === 'string' ? customNotes[r.key] : r.defaultNote
     };
   });
 
-  var selectedIdx = 0;
   if (savedDraft && typeof savedDraft.selectedIdx === 'number' && savedDraft.selectedIdx >= 0 && savedDraft.selectedIdx < sessionState.length) {
     selectedIdx = savedDraft.selectedIdx;
   }
 
-  function persistDraft() {
-    var hasRecorded = sessionState.some(function(r) { return r.seconds !== null; });
-    if (!hasRecorded) {
-      safeRemoveStorage(DRAFT_STORAGE_KEY);
+  function saveInProgress() {
+    var hasAny = sessionState.some(function(r) { return r.seconds !== null; });
+    if (!hasAny) {
+      safeRemoveStorage('apnea_in_progress');
       return;
     }
-    safeWriteStorage(DRAFT_STORAGE_KEY, {
+    var roundsMap = {};
+    sessionState.forEach(function(r) {
+      roundsMap[r.key] = {
+        seconds: r.seconds,
+        isPR: r.isPR
+      };
+    });
+    safeWriteStorage('apnea_in_progress', {
       selectedIdx: selectedIdx,
-      updatedAt: Date.now(),
-      rounds: sessionState.map(function(r) {
-        return {
-          key: r.key,
-          seconds: r.seconds,
-          isPR: r.isPR
-        };
-      })
+      rounds: roundsMap,
+      updatedAt: Date.now()
     });
   }
 
-  function clearDraft() {
-    restoredFromDraft = false;
-    safeRemoveStorage(DRAFT_STORAGE_KEY);
+  function clearInProgress() {
+    hasRestoredSession = false;
+    safeRemoveStorage('apnea_in_progress');
+  }
+
+  function resetCurrentWorkout(skipConfirm) {
+    var hasAny = sessionState.some(function(r) { return r.seconds !== null; });
+    if (!hasAny && !hasRestoredSession) return;
+    if (!skipConfirm && !confirm('Start over and clear your unfinished rounds?')) {
+      return;
+    }
+    stopRestTimer(false);
+    restCompletedFlag = false;
+    sessionState.forEach(function(r) {
+      r.seconds = null;
+      r.isPR = false;
+    });
+    selectedIdx = 0;
+    clearInProgress();
+    renderTrainer();
   }
 
   // Active Hold Timer State
@@ -164,10 +178,12 @@
   var holdInterval = null;
   var wakeLock = null;
 
-  // Inline Rest Timer State
+  // Rest Timer State
   var restAfterIdx = null;
+  var restTotalSec = 0;
   var restSecondsLeft = 0;
   var restInterval = null;
+  var restCompletedFlag = false;
   var audioCtx = null;
 
   // Cached Speech Voices
@@ -189,14 +205,6 @@
     return m + ':' + s;
   }
 
-  function formatRestShort(sec) {
-    if (!sec || sec <= 0) return 'No Rest';
-    var m = Math.floor(sec / 60);
-    var s = sec % 60;
-    if (m === 0) return s + 's Rest';
-    return m + ':' + String(s).padStart(2, '0') + ' Rest';
-  }
-
   function extractShortDate(dateStr) {
     if (!dateStr) return '';
     var parts = String(dateStr).split('•');
@@ -208,11 +216,10 @@
     return dateOnly;
   }
 
-  // ==================== RESILIENT DOM SELF-INJECTION ====================
+  // ==================== SELF-HEALING DOM CONTAINERS ====================
   function ensureDomContainers() {
     if (!document.getElementById('voiceModal')) {
-      document.body.insertAdjacentHTML(
-        'beforeend',
+      document.body.insertAdjacentHTML('beforeend',
         '<div id="voiceModal" class="voice-modal" role="dialog" aria-modal="true" aria-labelledby="voiceModalTitle" hidden>' +
           '<div class="voice-modal-card">' +
             '<div class="voice-modal-header">' +
@@ -229,8 +236,7 @@
     }
 
     if (!document.getElementById('progressionModal')) {
-      document.body.insertAdjacentHTML(
-        'beforeend',
+      document.body.insertAdjacentHTML('beforeend',
         '<div id="progressionModal" class="voice-modal" role="dialog" aria-modal="true" aria-labelledby="progModalTitle" hidden>' +
           '<div class="voice-modal-card prog-modal-card">' +
             '<div class="voice-modal-header">' +
@@ -249,8 +255,7 @@
     }
 
     if (!document.getElementById('holdOverlay')) {
-      document.body.insertAdjacentHTML(
-        'beforeend',
+      document.body.insertAdjacentHTML('beforeend',
         '<div id="holdOverlay" class="hold-overlay" role="dialog" aria-modal="true">' +
           '<div class="overlay-ripple"></div>' +
           '<div class="overlay-content">' +
@@ -267,6 +272,37 @@
           '</div>' +
         '</div>'
       );
+    }
+
+    var trainerScreen = document.getElementById('screen-trainer');
+    if (trainerScreen) {
+      if (!document.getElementById('restoredBannerWrap')) {
+        trainerScreen.insertAdjacentHTML('afterbegin', '<div id="restoredBannerWrap"></div>');
+      }
+
+      // Remove legacy Protocol Rounds carousel if present in older index.html
+      var legacyCarousel = document.getElementById('roundsCarousel');
+      if (legacyCarousel) {
+        var legacySection = legacyCarousel.closest('.upcoming-section');
+        if (legacySection) {
+          legacySection.remove();
+        } else {
+          legacyCarousel.remove();
+        }
+      }
+
+      // Ensure prominent Rest Timer card container exists
+      if (!document.getElementById('restWidgetContainer')) {
+        var oldInline = document.getElementById('inlineRestContainer');
+        if (oldInline) {
+          oldInline.id = 'restWidgetContainer';
+        } else {
+          var featuredEl = document.getElementById('featuredRoundContainer');
+          if (featuredEl) {
+            featuredEl.insertAdjacentHTML('afterend', '<section id="restWidgetContainer"></section>');
+          }
+        }
+      }
     }
   }
 
@@ -430,7 +466,6 @@
       alert('Text-to-speech is not supported on this browser.');
       return;
     }
-    ensureDomContainers();
     loadVoices();
     var modal = document.getElementById('voiceModal');
     if (modal) {
@@ -490,7 +525,6 @@
 
   // ==================== PROGRESSION CHART MODAL ====================
   function openProgressionModal(roundKey) {
-    ensureDomContainers();
     var roundDef = null;
     for (var i = 0; i < DEFAULT_ROUNDS.length; i++) {
       if (DEFAULT_ROUNDS[i].key === roundKey) {
@@ -782,11 +816,11 @@
 
   // ==================== HOLD & REST TIMERS ====================
   function startHold(idx) {
-    ensureDomContainers();
     selectedIdx = idx;
     unlockAudio();
     primeSpeech();
     stopRestTimer(false);
+    restCompletedFlag = false;
 
     activeHoldIdx = idx;
     holdElapsedSec = 0;
@@ -852,7 +886,7 @@
       selectedIdx = idx + 1;
     }
 
-    persistDraft();
+    saveInProgress();
 
     if (idx < sessionState.length - 1 && item.restSec > 0) {
       startRestTimer(idx, item.restSec);
@@ -864,7 +898,9 @@
   function startRestTimer(afterIdx, seconds) {
     clearInterval(restInterval);
     restAfterIdx = afterIdx;
+    restTotalSec = seconds;
     restSecondsLeft = seconds;
+    restCompletedFlag = false;
     renderTrainer();
 
     restInterval = setInterval(function() {
@@ -873,12 +909,18 @@
         clearInterval(restInterval);
         restInterval = null;
         restAfterIdx = null;
+        restCompletedFlag = true;
         playRestEndSound();
         if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
         renderTrainer();
       } else {
-        var display = document.getElementById('inlineRestCountdown');
+        var display = document.getElementById('restCardCountdown');
         if (display) display.textContent = formatMMSS(restSecondsLeft);
+        var bar = document.getElementById('restProgressBar');
+        if (bar && restTotalSec > 0) {
+          var pct = Math.max(0, Math.min(100, ((restTotalSec - restSecondsLeft) / restTotalSec) * 100));
+          bar.style.width = pct.toFixed(1) + '%';
+        }
       }
     }, 1000);
   }
@@ -890,91 +932,39 @@
     if (shouldRender !== false) renderTrainer();
   }
 
-  // ==================== START OVER / RESET WORKOUT ====================
-  function resetWorkout(skipConfirm) {
-    var completedCount = sessionState.filter(function(r) { return r.seconds !== null; }).length;
-    if (completedCount === 0 && restAfterIdx === null) return;
-
-    if (!skipConfirm) {
-      var msg = 'Start over? This will clear your ' + completedCount + ' completed round' + (completedCount === 1 ? '' : 's') + ' from this session.';
-      if (!confirm(msg)) return;
-    }
-
-    stopRestTimer(false);
-    sessionState.forEach(function(r) {
-      r.seconds = null;
-      r.isPR = false;
-    });
-    selectedIdx = 0;
-    clearDraft();
-    renderTrainer();
-  }
-
   // ==================== RENDER TRAINER ====================
   function renderTrainer() {
-    renderResumeBanner();
+    renderRestoredBanner();
     renderStepper();
     renderFeaturedCard();
-    renderInlineRest();
-    renderCarousel();
-    renderFinishBar();
+    renderRestWidget();
+    renderActionBar();
   }
 
-  function renderResumeBanner() {
-    var trainerScreen = document.getElementById('screen-trainer');
-    if (!trainerScreen) return;
+  function renderRestoredBanner() {
+    var wrap = document.getElementById('restoredBannerWrap');
+    if (!wrap) return;
 
-    var banner = document.getElementById('resumeSessionBanner');
-    var completedCount = sessionState.filter(function(r) { return r.seconds !== null; }).length;
-
-    if (!restoredFromDraft || completedCount === 0) {
-      if (banner) banner.remove();
+    if (!hasRestoredSession) {
+      wrap.innerHTML = '';
       return;
     }
 
-    if (!banner) {
-      banner = document.createElement('div');
-      banner.id = 'resumeSessionBanner';
-      banner.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; background:rgba(45,212,191,0.12); border:1px solid rgba(45,212,191,0.35); font-size:0.8rem; color:var(--text);';
-      trainerScreen.insertBefore(banner, trainerScreen.firstChild);
-    }
-
-    banner.innerHTML =
-      '<div>' +
-        '<strong style="color:var(--accent);">Unfinished session restored</strong> ' +
-        '<span style="color:var(--muted);">(' + completedCount + '/' + sessionState.length + ' rounds done)</span>' +
-      '</div>' +
-      '<button type="button" data-reset-workout="1" style="padding:5px 10px; border-radius:8px; border:1px solid rgba(248,113,113,0.45); background:rgba(248,113,113,0.14); color:#fecaca; font-size:0.75rem; font-weight:600; cursor:pointer; flex-shrink:0;">Start Over</button>';
-  }
-
-  function renderFinishBar() {
-    var finishBtn = document.getElementById('finishSessionBtn');
-    if (!finishBtn || !finishBtn.parentElement) return;
-
-    var bar = finishBtn.parentElement;
     var completedCount = sessionState.filter(function(r) { return r.seconds !== null; }).length;
-    var resetBtn = document.getElementById('resetSessionBtn');
-
-    if (completedCount > 0) {
-      bar.style.display = 'flex';
-      bar.style.gap = '10px';
-      finishBtn.style.flex = '1';
-
-      if (!resetBtn) {
-        resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.id = 'resetSessionBtn';
-        resetBtn.setAttribute('data-reset-workout', '1');
-        resetBtn.textContent = 'Start Over';
-        resetBtn.style.cssText = 'padding:14px 16px; border-radius:16px; border:1px solid rgba(248,113,113,0.38); background:rgba(248,113,113,0.10); color:#fecaca; font-size:0.9rem; font-weight:600; cursor:pointer; flex-shrink:0;';
-        bar.insertBefore(resetBtn, finishBtn);
-      }
-    } else {
-      bar.style.display = '';
-      bar.style.gap = '';
-      finishBtn.style.flex = '';
-      if (resetBtn) resetBtn.remove();
+    if (completedCount === 0) {
+      hasRestoredSession = false;
+      wrap.innerHTML = '';
+      return;
     }
+
+    wrap.innerHTML =
+      '<div class="restored-banner">' +
+        '<div class="restored-banner-text">' +
+          '<strong>Unfinished session restored</strong>' +
+          '<span>' + completedCount + ' of ' + sessionState.length + ' rounds completed</span>' +
+        '</div>' +
+        '<button type="button" id="bannerResetBtn" class="btn-banner-reset">Start Over</button>' +
+      '</div>';
   }
 
   function renderStepper() {
@@ -1049,55 +1039,69 @@
       '</div>';
   }
 
-  function renderInlineRest() {
-    var container = document.getElementById('inlineRestContainer');
+  function renderRestWidget() {
+    var container = document.getElementById('restWidgetContainer');
     if (!container) return;
 
-    if (restAfterIdx === null) {
-      container.innerHTML = '';
+    var isResting = restAfterIdx !== null;
+
+    if (isResting) {
+      var nextName = sessionState[restAfterIdx + 1] ? sessionState[restAfterIdx + 1].name : 'Next Round';
+      var pct = restTotalSec > 0
+        ? Math.max(0, Math.min(100, ((restTotalSec - restSecondsLeft) / restTotalSec) * 100))
+        : 0;
+
+      container.innerHTML =
+        '<div class="rest-widget active-rest">' +
+          '<div class="rest-widget-header">' +
+            '<span class="rest-widget-kicker">Recovery Countdown</span>' +
+            '<span class="rest-widget-next">Next: ' + escapeHtml(nextName) + '</span>' +
+          '</div>' +
+          '<div class="rest-widget-main">' +
+            '<div id="restCardCountdown" class="rest-widget-clock">' + formatMMSS(restSecondsLeft) + '</div>' +
+            '<button type="button" id="skipRestBtn" class="btn-skip-rest-lg">Skip Rest</button>' +
+          '</div>' +
+          '<div class="rest-progress-track">' +
+            '<div id="restProgressBar" class="rest-progress-fill" style="width:' + pct.toFixed(1) + '%"></div>' +
+          '</div>' +
+        '</div>';
       return;
     }
 
-    var nextName = sessionState[restAfterIdx + 1] ? sessionState[restAfterIdx + 1].name : 'Next Round';
+    var currentItem = sessionState[selectedIdx];
+    var isFinalRound = selectedIdx >= sessionState.length - 1;
+    var restDuration = isFinalRound ? 0 : currentItem.restSec;
+    var statusLabel = restCompletedFlag
+      ? 'Rest Complete — Ready'
+      : (isFinalRound ? 'Final Round' : 'Next Recovery Interval');
+    var subText = restCompletedFlag
+      ? 'Start ' + escapeHtml(currentItem.name) + ' when ready'
+      : (isFinalRound ? 'No rest after final max hold' : 'Auto-starts after ' + escapeHtml(currentItem.shortLabel));
+
     container.innerHTML =
-      '<div id="inlineRestCard" class="inline-rest-card">' +
-        '<div>' +
-          '<div class="inline-rest-label">Recovery Interval</div>' +
-          '<div class="inline-rest-sub">Up next: ' + escapeHtml(nextName) + '</div>' +
+      '<div class="rest-widget idle-rest' + (restCompletedFlag ? ' completed-rest' : '') + '">' +
+        '<div class="rest-widget-header">' +
+          '<span class="rest-widget-kicker">' + statusLabel + '</span>' +
+          '<span class="rest-widget-next">' + subText + '</span>' +
         '</div>' +
-        '<div style="display:flex; align-items:center; gap:10px;">' +
-          '<div id="inlineRestCountdown" class="inline-rest-timer">' + formatMMSS(restSecondsLeft) + '</div>' +
-          '<button type="button" id="skipRestBtn" class="btn-skip-rest">Skip</button>' +
+        '<div class="rest-widget-main">' +
+          '<div class="rest-widget-clock idle">' + (restDuration > 0 ? formatMMSS(restDuration) : '--:--') + '</div>' +
+          '<span class="rest-widget-badge">' + (restDuration > 0 ? 'Auto-Timer' : 'Complete') + '</span>' +
         '</div>' +
       '</div>';
   }
 
-  function renderCarousel() {
-    var carousel = document.getElementById('roundsCarousel');
-    if (!carousel) return;
+  function renderActionBar() {
+    var finishBar = document.querySelector('.finish-bar');
+    if (!finishBar) return;
 
-    carousel.innerHTML = sessionState.map(function(item, idx) {
-      var isDone = item.seconds !== null;
-      var isSelected = idx === selectedIdx;
-      var cls = 'mini-card' + (isSelected ? ' selected' : '') + (isDone ? ' completed' : '');
-      var timeStr = isDone ? formatMMSS(item.seconds) + (item.isPR ? ' 🏆' : '') : '--:--';
-      var restStr = idx < sessionState.length - 1 ? formatRestShort(item.restSec) : 'Final';
+    var hasAny = sessionState.some(function(r) { return r.seconds !== null; });
 
-      return '<div class="' + cls + '" data-select-idx="' + idx + '">' +
-        '<div>' +
-          '<div class="mini-card-top">' +
-            '<span>Round ' + (idx + 1) + '</span>' +
-            '<span>' + (isDone ? '✓' : '') + '</span>' +
-          '</div>' +
-          '<div class="mini-card-title">' + escapeHtml(item.shortLabel) + '</div>' +
-          '<div class="mini-card-time">' + timeStr + '</div>' +
-        '</div>' +
-        '<div class="mini-card-footer">' +
-          '<span class="mini-rest">' + restStr + '</span>' +
-          '<button type="button" class="mini-play-btn" data-start-idx="' + idx + '" aria-label="Start ' + escapeHtml(item.name) + '">&#9654;</button>' +
-        '</div>' +
+    finishBar.innerHTML =
+      '<div class="finish-bar-row">' +
+        (hasAny ? '<button type="button" id="resetSessionBtn" class="btn-reset-session">Start Over</button>' : '') +
+        '<button type="button" id="finishSessionBtn" class="btn-finish">Finish &amp; Log Workout</button>' +
       '</div>';
-    }).join('');
   }
 
   // ==================== FINISH SESSION & LOG SCREEN ====================
@@ -1129,12 +1133,13 @@
     safeWriteStorage('apnea_sessions', sessions);
 
     stopRestTimer(false);
+    restCompletedFlag = false;
     sessionState.forEach(function(r) {
       r.seconds = null;
       r.isPR = false;
     });
     selectedIdx = 0;
-    clearDraft();
+    clearInProgress();
 
     renderTrainer();
     switchScreen('log');
@@ -1291,61 +1296,66 @@
     updateVoiceToggleUI();
     renderTrainer();
 
-    var voiceBtn = document.getElementById('voiceToggleBtn');
-    if (voiceBtn) {
-      voiceBtn.addEventListener('click', toggleVoiceCues);
-    }
-
-    var voiceSettingsBtn = document.getElementById('voiceSettingsBtn');
-    if (voiceSettingsBtn) {
-      voiceSettingsBtn.addEventListener('click', openVoiceModal);
-    }
-
-    var safetyBtn = document.getElementById('safetyInfoBtn');
-    var safetyBanner = document.getElementById('safetyBanner');
-    if (safetyBtn && safetyBanner) {
-      safetyBtn.addEventListener('click', function() {
-        safetyBanner.hidden = !safetyBanner.hidden;
-      });
-    }
-
-    var finishBtn = document.getElementById('finishSessionBtn');
-    if (finishBtn) {
-      finishBtn.addEventListener('click', finishSession);
-    }
-
     var tabTrainer = document.getElementById('tabTrainer');
     var tabLog = document.getElementById('tabLog');
     if (tabTrainer) tabTrainer.addEventListener('click', function() { switchScreen('trainer'); });
     if (tabLog) tabLog.addEventListener('click', function() { switchScreen('log'); });
 
-    var exportBtn = document.getElementById('exportBackupBtn');
-    var importBtn = document.getElementById('importBackupBtn');
     var importInput = document.getElementById('importFileInput');
-    if (exportBtn) exportBtn.addEventListener('click', exportBackup);
-    if (importBtn && importInput) {
-      importBtn.addEventListener('click', function() { importInput.click(); });
+    if (importInput) {
       importInput.addEventListener('change', handleImport);
     }
 
     document.addEventListener('click', function(e) {
-      if (e.target.closest('[data-reset-workout]')) {
-        resetWorkout(false);
+      if (e.target.closest('#voiceToggleBtn')) {
+        toggleVoiceCues();
         return;
       }
 
-      if (e.target.id === 'closeVoiceModalBtn' || e.target.closest('#closeVoiceModalBtn') || e.target.id === 'voiceModal') {
+      if (e.target.closest('#voiceSettingsBtn')) {
+        openVoiceModal();
+        return;
+      }
+
+      if (e.target.closest('#closeVoiceModalBtn') || e.target.id === 'voiceModal') {
         closeVoiceModal();
         return;
       }
 
-      if (e.target.id === 'closeProgModalBtn' || e.target.closest('#closeProgModalBtn') || e.target.id === 'progressionModal') {
+      if (e.target.closest('#closeProgModalBtn') || e.target.id === 'progressionModal') {
         closeProgressionModal();
+        return;
+      }
+
+      if (e.target.closest('#safetyInfoBtn')) {
+        var safetyBanner = document.getElementById('safetyBanner');
+        if (safetyBanner) safetyBanner.hidden = !safetyBanner.hidden;
         return;
       }
 
       if (e.target.closest('#holdOverlay')) {
         stopHold();
+        return;
+      }
+
+      if (e.target.closest('#finishSessionBtn')) {
+        finishSession();
+        return;
+      }
+
+      if (e.target.closest('#resetSessionBtn') || e.target.closest('#bannerResetBtn')) {
+        resetCurrentWorkout(false);
+        return;
+      }
+
+      if (e.target.closest('#exportBackupBtn')) {
+        exportBackup();
+        return;
+      }
+
+      if (e.target.closest('#importBackupBtn')) {
+        var inp = document.getElementById('importFileInput');
+        if (inp) inp.click();
         return;
       }
 
@@ -1382,7 +1392,8 @@
       var selectTarget = e.target.closest('[data-select-idx]');
       if (selectTarget) {
         selectedIdx = parseInt(selectTarget.getAttribute('data-select-idx'), 10);
-        persistDraft();
+        restCompletedFlag = false;
+        saveInProgress();
         renderTrainer();
         return;
       }
@@ -1396,6 +1407,7 @@
       }
 
       if (e.target.id === 'skipRestBtn' || e.target.closest('#skipRestBtn')) {
+        restCompletedFlag = false;
         stopRestTimer(true);
         return;
       }
@@ -1417,7 +1429,7 @@
         sessionState[rIdx].restSec = val;
         customRests[sessionState[rIdx].key] = val;
         safeWriteStorage('apnea_custom_rests', customRests);
-        renderCarousel();
+        renderRestWidget();
       }
     });
 

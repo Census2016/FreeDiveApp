@@ -331,6 +331,47 @@ h1 {
   font-weight: 600;
 }
 
+/* Unfinished Session Restore Banner */
+.restore-banner {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: #e0f2fe;
+}
+
+.restore-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-restore-reset {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(248, 113, 113, 0.14);
+  color: #fecaca;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-restore-dismiss {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 1.05rem;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
 /* Featured Active Round Card */
 .featured-card {
   background: linear-gradient(160deg, rgba(16, 44, 68, 0.85), rgba(8, 24, 40, 0.92));
@@ -523,153 +564,113 @@ h1 {
   transform: scale(0.985);
 }
 
-/* Inline Recovery Card */
-.inline-rest-card {
-  background: linear-gradient(135deg, rgba(14, 116, 144, 0.35), rgba(15, 23, 42, 0.85));
-  border: 1px solid var(--border-glow);
-  border-radius: var(--radius-md);
-  padding: 14px 16px;
+/* Prominent Recovery Timer Widget */
+.rest-widget-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.rest-widget-card.active {
+  background: linear-gradient(145deg, rgba(14, 116, 144, 0.38), rgba(10, 28, 46, 0.92));
+  border-color: var(--border-glow);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), 0 0 18px rgba(45, 212, 191, 0.15);
+}
+
+.rest-widget-card.finished {
+  border-color: var(--accent);
+  background: linear-gradient(145deg, rgba(15, 118, 110, 0.32), rgba(10, 28, 46, 0.9));
+}
+
+.rest-widget-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
 }
 
-.inline-rest-label {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--accent);
+.rest-widget-kicker {
+  font-size: 0.72rem;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
 }
 
-.inline-rest-sub {
-  font-size: 0.84rem;
+.rest-widget-sub {
+  font-size: 0.86rem;
   color: var(--text);
   margin-top: 2px;
 }
 
-.inline-rest-timer {
-  font-size: 1.45rem;
+.rest-widget-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rest-widget-timer {
+  font-size: 2.2rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   color: #ffffff;
+  line-height: 1;
+}
+
+.rest-widget-card.idle .rest-widget-timer {
+  color: var(--muted);
+  font-size: 1.85rem;
+}
+
+.rest-widget-card.finished .rest-widget-timer {
+  color: var(--accent);
+}
+
+.rest-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(132, 165, 184, 0.18);
+  overflow: hidden;
+}
+
+.rest-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #2dd4bf);
+  transition: width 0.35s linear;
 }
 
 .btn-skip-rest {
-  padding: 6px 12px;
-  border-radius: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
   border: 1px solid var(--border-glow);
-  background: rgba(45, 212, 191, 0.14);
+  background: rgba(45, 212, 191, 0.16);
   color: var(--accent);
-  font-size: 0.78rem;
-  font-weight: 600;
+  font-size: 0.8rem;
+  font-weight: 700;
   cursor: pointer;
 }
 
-/* Horizontal Round Cards Carousel */
-.section-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  margin-bottom: 8px;
+.btn-skip-rest:active {
+  transform: scale(0.97);
 }
 
-.rounds-carousel {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-}
-
-.rounds-carousel::-webkit-scrollbar {
-  display: none;
-}
-
-.mini-card {
-  flex: 0 0 146px;
-  scroll-snap-align: start;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: pointer;
-  transition: border-color 0.2s ease, background 0.2s ease;
-}
-
-.mini-card.selected {
-  border-color: var(--accent);
-  background: rgba(18, 48, 72, 0.85);
-}
-
-.mini-card.completed {
-  border-color: rgba(45, 212, 191, 0.45);
-}
-
-.mini-card-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.7rem;
-  color: var(--muted);
-}
-
-.mini-card-title {
-  font-size: 0.84rem;
-  font-weight: 600;
-  color: #ffffff;
-  margin-top: 3px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mini-card-time {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--accent);
-  margin-top: 2px;
-}
-
-.mini-card-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.mini-rest {
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-
-.mini-play-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: none;
-  background: #ffffff;
-  color: #051624;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-/* Finish & Log CTA */
+/* Finish & Log CTA Bar */
 .finish-bar {
+  display: flex;
+  gap: 10px;
   margin-top: 4px;
 }
 
 .btn-finish {
-  width: 100%;
+  flex: 1;
   padding: 14px;
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -683,6 +684,30 @@ h1 {
 
 .btn-finish:active {
   background: rgba(255, 255, 255, 0.16);
+}
+
+.btn-start-over {
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.1);
+  color: #fecaca;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-start-over:active {
+  background: rgba(248, 113, 113, 0.2);
+}
+
+.section-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 8px;
 }
 
 /* Progression Log Screen */
