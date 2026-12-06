@@ -241,59 +241,58 @@ h1 {
   color: #fecaca;
 }
 
-/* Unfinished Session Restore Banner */
+/* Unfinished Session Restore Banner (Aligned with app.js .restored-banner) */
+.restored-banner,
 .restore-banner {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 10px 14px;
-  background: rgba(45, 212, 191, 0.12);
+  padding: 12px 14px;
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.16), rgba(14, 116, 144, 0.22));
   border: 1px solid var(--border-glow);
   border-radius: 14px;
   font-size: 0.82rem;
   color: var(--text);
 }
 
-.restore-banner[hidden] {
-  display: none !important;
-}
-
-.restore-banner-actions {
+.restored-banner-text {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  flex-direction: column;
+  gap: 2px;
 }
 
+.restored-banner-text strong {
+  color: #ffffff;
+  font-size: 0.84rem;
+}
+
+.restored-banner-text span {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.btn-banner-reset,
 .btn-restore-reset {
   appearance: none;
   -webkit-appearance: none;
-  padding: 6px 12px;
+  padding: 7px 14px;
   border-radius: 999px;
-  border: 1px solid rgba(248, 113, 113, 0.45);
-  background: rgba(248, 113, 113, 0.16);
-  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.48);
+  background: rgba(248, 113, 113, 0.18);
+  color: #fecaca;
   font-family: inherit;
-  font-size: 0.76rem;
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 700;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, transform 0.12s ease;
 }
 
-.btn-restore-dismiss {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: rgba(13, 33, 52, 0.8);
-  color: var(--muted);
-  font-size: 0.95rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+.btn-banner-reset:active,
+.btn-restore-reset:active {
+  transform: scale(0.97);
 }
 
 /* Screens */
@@ -578,26 +577,29 @@ h1 {
   transform: scale(0.985);
 }
 
-/* Prominent Recovery Timer Card (Replaces Bottom Carousel) */
+/* Prominent Recovery Timer Card (Aligned with app.js .rest-widget) */
+.rest-widget,
 .rest-widget-card {
-  background: linear-gradient(160deg, rgba(13, 38, 60, 0.82), rgba(7, 22, 36, 0.94));
+  background: linear-gradient(160deg, rgba(13, 38, 60, 0.85), rgba(7, 22, 36, 0.95));
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(12px);
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
+.rest-widget.active-rest,
 .rest-widget-card.active {
   border-color: var(--border-glow);
-  background: linear-gradient(155deg, rgba(14, 72, 92, 0.55), rgba(8, 24, 40, 0.95));
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 26px rgba(45, 212, 191, 0.16);
+  background: linear-gradient(155deg, rgba(14, 72, 92, 0.58), rgba(8, 24, 40, 0.96));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 28px rgba(45, 212, 191, 0.18);
 }
 
+.rest-widget.completed-rest,
 .rest-widget-card.done {
   border-color: rgba(45, 212, 191, 0.55);
 }
@@ -617,6 +619,7 @@ h1 {
   color: var(--accent);
 }
 
+.rest-widget-next,
 .rest-widget-sub {
   font-size: 0.84rem;
   font-weight: 500;
@@ -624,6 +627,7 @@ h1 {
   text-align: right;
 }
 
+.rest-widget.active-rest .rest-widget-next,
 .rest-widget-card.active .rest-widget-sub {
   color: #e2f5f8;
   font-weight: 600;
@@ -637,6 +641,7 @@ h1 {
   padding: 4px 0;
 }
 
+.rest-widget-clock,
 .rest-widget-timer {
   font-size: 4.1rem;
   font-weight: 800;
@@ -644,37 +649,52 @@ h1 {
   letter-spacing: -0.04em;
   color: #ffffff;
   line-height: 1;
-  text-shadow: 0 0 28px rgba(45, 212, 191, 0.22);
+  text-shadow: 0 0 28px rgba(45, 212, 191, 0.25);
 }
 
+.rest-widget-clock.idle,
 .rest-widget-card.idle .rest-widget-timer {
-  color: rgba(234, 246, 248, 0.82);
+  color: rgba(234, 246, 248, 0.85);
   text-shadow: none;
 }
 
+.rest-widget-badge {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(45, 212, 191, 0.1);
+  border: 1px solid rgba(45, 212, 191, 0.28);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.btn-skip-rest-lg,
 .btn-skip-rest {
   appearance: none;
   -webkit-appearance: none;
-  padding: 13px 20px;
+  padding: 14px 20px;
   border-radius: 14px;
   border: 1px solid var(--border-glow);
-  background: linear-gradient(135deg, rgba(45, 212, 191, 0.24), rgba(20, 184, 166, 0.14));
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.26), rgba(20, 184, 166, 0.14));
   color: var(--accent);
   font-family: inherit;
-  font-size: 0.92rem;
+  font-size: 0.94rem;
   font-weight: 700;
   letter-spacing: 0.01em;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 6px 18px rgba(45, 212, 191, 0.16);
+  box-shadow: 0 6px 18px rgba(45, 212, 191, 0.18);
   transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
+.btn-skip-rest-lg:hover,
 .btn-skip-rest:hover {
-  background: linear-gradient(135deg, rgba(45, 212, 191, 0.34), rgba(20, 184, 166, 0.22));
-  box-shadow: 0 8px 22px rgba(45, 212, 191, 0.24);
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.36), rgba(20, 184, 166, 0.22));
+  box-shadow: 0 8px 22px rgba(45, 212, 191, 0.26);
 }
 
+.btn-skip-rest-lg:active,
 .btn-skip-rest:active {
   transform: scale(0.97);
 }
@@ -705,22 +725,26 @@ h1 {
   margin-bottom: 8px;
 }
 
-/* Finish & Start Over CTA Bar */
+/* Finish & Start Over CTA Bar (Aligned with app.js .finish-bar-row & .btn-reset-session) */
 .finish-bar {
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
   margin-top: 4px;
 }
 
+.finish-bar-row {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.btn-reset-session,
 .btn-start-over {
   appearance: none;
   -webkit-appearance: none;
   flex: 0 0 auto;
   padding: 15px 18px;
   border-radius: 16px;
-  border: 1px solid rgba(248, 113, 113, 0.42);
-  background: linear-gradient(180deg, rgba(248, 113, 113, 0.18), rgba(248, 113, 113, 0.08));
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: linear-gradient(180deg, rgba(248, 113, 113, 0.2), rgba(248, 113, 113, 0.09));
   color: #fecaca;
   font-family: inherit;
   font-size: 0.92rem;
@@ -731,11 +755,13 @@ h1 {
   transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
+.btn-reset-session:hover,
 .btn-start-over:hover {
-  background: linear-gradient(180deg, rgba(248, 113, 113, 0.26), rgba(248, 113, 113, 0.14));
-  border-color: rgba(248, 113, 113, 0.65);
+  background: linear-gradient(180deg, rgba(248, 113, 113, 0.28), rgba(248, 113, 113, 0.15));
+  border-color: rgba(248, 113, 113, 0.68);
 }
 
+.btn-reset-session:active,
 .btn-start-over:active {
   transform: scale(0.98);
 }
