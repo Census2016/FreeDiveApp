@@ -158,6 +158,70 @@
     return dateOnly;
   }
 
+  // ==================== SELF-HEALING DOM & FALLBACK MODALS ====================
+  function ensureDomContainers() {
+    if (!document.body) return;
+
+    if (!document.getElementById('voiceModal')) {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<div id="voiceModal" class="voice-modal" role="dialog" aria-modal="true" aria-labelledby="voiceModalTitle" hidden>' +
+          '<div class="voice-modal-card">' +
+            '<div class="voice-modal-header">' +
+              '<div>' +
+                '<h3 id="voiceModalTitle">Select Voice</h3>' +
+                '<p class="voice-modal-sub">Tap a voice to preview &amp; select</p>' +
+              '</div>' +
+              '<button type="button" class="icon-btn" id="closeVoiceModalBtn" aria-label="Close">&times;</button>' +
+            '</div>' +
+            '<div class="voice-list" id="voiceListContainer"></div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    if (!document.getElementById('progressionModal')) {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<div id="progressionModal" class="voice-modal" role="dialog" aria-modal="true" aria-labelledby="progModalTitle" hidden>' +
+          '<div class="voice-modal-card prog-modal-card">' +
+            '<div class="voice-modal-header">' +
+              '<div>' +
+                '<div class="prog-modal-kicker" id="progModalBadge">Max Hold</div>' +
+                '<h3 id="progModalTitle">Baseline Max Breath Hold</h3>' +
+              '</div>' +
+              '<button type="button" class="icon-btn" id="closeProgModalBtn" aria-label="Close">&times;</button>' +
+            '</div>' +
+            '<div class="prog-stats-row" id="progStatsRow"></div>' +
+            '<div class="prog-chart-wrap" id="progChartWrap"></div>' +
+            '<div class="prog-recent-section" id="progRecentSection"></div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    if (!document.getElementById('holdOverlay')) {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<div id="holdOverlay" class="hold-overlay" role="dialog" aria-modal="true">' +
+          '<div class="overlay-ripple"></div>' +
+          '<div class="overlay-content">' +
+            '<div class="overlay-badge" id="overlayBadge">Max Hold</div>' +
+            '<h2 class="overlay-title" id="overlayRoundName">Baseline Max Breath Hold</h2>' +
+            '<div class="overlay-ring-wrap">' +
+              '<svg class="progress-ring" viewBox="0 0 220 220">' +
+                '<circle class="ring-bg" cx="110" cy="110" r="98"></circle>' +
+                '<circle class="ring-pulse" cx="110" cy="110" r="98"></circle>' +
+              '</svg>' +
+              '<div class="overlay-timer" id="overlayTimer">00:00</div>' +
+            '</div>' +
+            '<p class="overlay-hint">Tap anywhere on screen to stop</p>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+  }
+
   // ==================== SPLASH SCREEN ====================
   function dismissSplash() {
     var splash = document.getElementById('launchSplash');
@@ -165,7 +229,7 @@
     setTimeout(function() {
       splash.classList.add('fade-out');
       setTimeout(function() {
-        splash.remove();
+        if (splash && splash.parentNode) splash.remove();
       }, 500);
     }, 1100);
   }
@@ -318,6 +382,7 @@
       alert('Text-to-speech is not supported on this browser.');
       return;
     }
+    ensureDomContainers();
     loadVoices();
     var modal = document.getElementById('voiceModal');
     if (modal) {
@@ -377,6 +442,7 @@
 
   // ==================== PROGRESSION CHART MODAL ====================
   function openProgressionModal(roundKey) {
+    ensureDomContainers();
     var roundDef = null;
     for (var i = 0; i < DEFAULT_ROUNDS.length; i++) {
       if (DEFAULT_ROUNDS[i].key === roundKey) {
@@ -668,6 +734,7 @@
 
   // ==================== HOLD & REST TIMERS ====================
   function startHold(idx) {
+    ensureDomContainers();
     selectedIdx = idx;
     unlockAudio();
     primeSpeech();
@@ -1088,6 +1155,7 @@
   }
 
   function init() {
+    ensureDomContainers();
     dismissSplash();
     loadVoices();
     updateVoiceToggleUI();
@@ -1099,33 +1167,8 @@
     }
 
     var voiceSettingsBtn = document.getElementById('voiceSettingsBtn');
-    var closeVoiceModalBtn = document.getElementById('closeVoiceModalBtn');
-    var voiceModal = document.getElementById('voiceModal');
     if (voiceSettingsBtn) {
       voiceSettingsBtn.addEventListener('click', openVoiceModal);
-    }
-    if (closeVoiceModalBtn) {
-      closeVoiceModalBtn.addEventListener('click', closeVoiceModal);
-    }
-    if (voiceModal) {
-      voiceModal.addEventListener('click', function(e) {
-        if (e.target === voiceModal) {
-          closeVoiceModal();
-        }
-      });
-    }
-
-    var closeProgModalBtn = document.getElementById('closeProgModalBtn');
-    var progModal = document.getElementById('progressionModal');
-    if (closeProgModalBtn) {
-      closeProgModalBtn.addEventListener('click', closeProgressionModal);
-    }
-    if (progModal) {
-      progModal.addEventListener('click', function(e) {
-        if (e.target === progModal) {
-          closeProgressionModal();
-        }
-      });
     }
 
     var safetyBtn = document.getElementById('safetyInfoBtn');
@@ -1134,11 +1177,6 @@
       safetyBtn.addEventListener('click', function() {
         safetyBanner.hidden = !safetyBanner.hidden;
       });
-    }
-
-    var overlay = document.getElementById('holdOverlay');
-    if (overlay) {
-      overlay.addEventListener('click', stopHold);
     }
 
     var finishBtn = document.getElementById('finishSessionBtn');
@@ -1160,7 +1198,23 @@
       importInput.addEventListener('change', handleImport);
     }
 
+    // Delegated click handlers so auto-injected modals & overlays always work
     document.addEventListener('click', function(e) {
+      if (e.target.id === 'closeVoiceModalBtn' || e.target.id === 'voiceModal') {
+        closeVoiceModal();
+        return;
+      }
+
+      if (e.target.id === 'closeProgModalBtn' || e.target.id === 'progressionModal') {
+        closeProgressionModal();
+        return;
+      }
+
+      if (e.target.closest('#holdOverlay')) {
+        stopHold();
+        return;
+      }
+
       var pbBtn = e.target.closest('[data-pb-key]');
       if (pbBtn) {
         openProgressionModal(pbBtn.getAttribute('data-pb-key'));

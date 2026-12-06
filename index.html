@@ -61,22 +61,13 @@
 
     <!-- SCREEN 1: TRAINER -->
     <main id="screen-trainer" class="screen active">
-      <!-- Stepper Progress Track -->
       <div class="stepper-track" id="stepperTrack"></div>
-
-      <!-- Focused Active Round Card -->
       <section id="featuredRoundContainer" class="featured-section"></section>
-
-      <!-- Inline Recovery Timer (Appears when resting) -->
       <section id="inlineRestContainer"></section>
-
-      <!-- Upcoming / Other Rounds Horizontal Strip -->
       <section class="upcoming-section">
         <div class="section-label">Protocol Rounds</div>
         <div class="rounds-carousel" id="roundsCarousel"></div>
       </section>
-
-      <!-- Finish Workout CTA -->
       <div class="finish-bar">
         <button type="button" id="finishSessionBtn" class="btn-finish">
           Finish &amp; Log Workout
@@ -129,7 +120,7 @@
     </nav>
   </div>
 
-  <!-- Voice Selection Modal -->
+  <!-- Modals & Hold Overlay can live here OR be auto-injected by app.js if missing -->
   <div id="voiceModal" class="voice-modal" role="dialog" aria-modal="true" aria-labelledby="voiceModalTitle" hidden>
     <div class="voice-modal-card">
       <div class="voice-modal-header">
@@ -143,7 +134,6 @@
     </div>
   </div>
 
-  <!-- Progression Chart Modal -->
   <div id="progressionModal" class="voice-modal" role="dialog" aria-modal="true" aria-labelledby="progModalTitle" hidden>
     <div class="voice-modal-card prog-modal-card">
       <div class="voice-modal-header">
@@ -159,7 +149,6 @@
     </div>
   </div>
 
-  <!-- Full-Screen Active Breath Hold Overlay -->
   <div id="holdOverlay" class="hold-overlay" role="dialog" aria-modal="true">
     <div class="overlay-ripple"></div>
     <div class="overlay-content">
@@ -180,7 +169,9 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js').catch(function() {});
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function(reg) {
+          reg.update();
+        }).catch(function() {});
       });
     }
   </script>

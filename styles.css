@@ -55,6 +55,7 @@ body {
   pointer-events: none;
 }
 
+.splash-content,
 .splash-inner {
   display: flex;
   flex-direction: column;
@@ -760,6 +761,7 @@ h2 {
   color: var(--muted);
 }
 
+.pb-card-chart-icon,
 .pb-chart-hint {
   font-size: 0.68rem;
   font-weight: 600;
